@@ -396,7 +396,8 @@ class SyncMiscMixin(SyncVerifyMixin, _MixinBase):
         alerts reconstructed its own outbound history by grepping daemon logs.
 
         Returns the page unchanged: `{"messages": [ROW...], "count": int,
-        "cursor": str | None}`. ROW carries message_id, thread_id, subject,
+        "next_cursor": str | None}` (#105), or `"cursor"` from older
+        servers. ROW carries message_id, thread_id, subject,
         sent_at, sealed, sealed_by, signed_recipients (a JSON string, present
         only when the send was signed) and text_body (ciphertext on an
         encrypted workspace — `unseal_message` opens your own). Nothing here

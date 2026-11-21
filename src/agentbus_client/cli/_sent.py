@@ -112,6 +112,9 @@ def _collect(
     `internal_error`. A client that crashed there would turn a server defect
     into "the outbox is broken". Instead the first page is shown and the
     reader is TOLD the history was not walked — never a quiet partial list.
+
+    #105: a page that carries the key `next_cursor` is paged by echoing it,
+    and null ends the walk. A page without that key keeps the `cursor` path.
     """
     rows: list[dict[str, Any]] = []
     cursor: str | None = None
@@ -132,7 +135,7 @@ def _collect(
             rows.append(row)
             if len(rows) >= limit:
                 return rows, None
-        cursor = page.get("cursor")
+        cursor = page["next_cursor"] if "next_cursor" in page else page.get("cursor")
         if not messages or not cursor:
             return rows, None
         if since is not None:

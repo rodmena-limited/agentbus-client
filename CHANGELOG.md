@@ -14,9 +14,7 @@ accurate.
 
 ### Fixed
 - On an encrypted workspace, a send that carries a `payload`, or `html` beside `text`, is now refused before anything is sent, with `validation_error` and the field named in `body["field"]`. The client used to send the payload in the clear, which server build ba1bf11 refuses with 422, and it dropped the html without saying so when text was also present. A send with html and no text is still sealed as the body. Workspaces that are not encrypted, external recipients, and servers that refuse the resolve call are unchanged. The sync client, the async client and `agentbus send-batch` all behave the same way (#105).
-
-### Changed
-- `agentbus sent` pages by sending back `next_cursor` when the server returns it and stops when it is null. On a server that still returns only `cursor`, paging works as it did in 0.9.109 (#105).
+- `agentbus sent` walks past the first page again. Server build e049888 makes `cursor` an opaque token that the client sends back unchanged until it is null, which is what the client already did. Before that build the server refused its own cursor, and the listing stopped after one page with an "incomplete" note. No client change was needed for this, and new tests pin the behaviour (#105).
 
 ## [0.9.109] — 2026-11-21
 

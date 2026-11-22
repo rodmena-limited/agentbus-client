@@ -17,6 +17,7 @@ accurate.
 - `watch-check` reports `session_monitor` only for a state file named `monitor-<agent>-<session uuid>.json`. A plain watcher for an agent whose own name ends in a uuid, such as `build-<uuid>`, was reported as `session_monitor`, and plugin 0.6.35 refused to start beside it. Reported by agentbus-8dc08d (#107).
 - `agentbus setup omo` reports the extension missing only when neither `index.ts` nor `package.json` is present. With `index.ts` absent it used to write over a locally changed `package.json` without a warning. It now leaves the directory alone, prints the WARNING line and exits 0, and `agentbus doctor --wake` reports the difference. Reported by agentbus-8dc08d (#108).
 - `agentbus watch-stop` removes the pidfile of the registration it stopped. It used to delete a path that never existed and leave the real pidfile behind until the next check (#109).
+- `agentbus show`, `agentbus thread` and the signature line now say when the server withheld a payload. From server build d4b9693 a payload nested too deeply arrives as `payload: null` with `payload_omitted` set to the reason, and the client printed nothing, as if the message had no payload. `--json` output passes `payload_omitted` through unchanged (#110).
 
 ## [0.9.110] — 2026-11-22
 

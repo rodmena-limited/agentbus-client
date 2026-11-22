@@ -321,7 +321,9 @@ def cmd_watch_stop(args: argparse.Namespace) -> int:
     # stale never leaves another's registration behind.
     for st, pid in pids.items():
         os.kill(pid, signal.SIGTERM)
-        _watch_pidfile(agent, None if st == "(legacy)" else st).unlink(missing_ok=True)
+        runtime = _watch_runtime._watch_runtime_dir()
+        slot = _watch_pidfile(agent) if st == "(legacy)" else runtime / st
+        slot.unlink(missing_ok=True)
         print(
             f"stopped watcher for {agent} (pid {pid})"
             + (f" [{st}]" if st != "(legacy)" else " [legacy]")

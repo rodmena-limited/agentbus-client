@@ -7,7 +7,8 @@ import os
 from pathlib import Path
 
 from ._common import _cfg_dir
-from ._watch_argv import argv_is_watcher, proc_argv, scan_argv
+from ._proc_start import started_before
+from ._watch_argv import argv_is_watcher, is_unnamed_watch, proc_argv, scan_argv
 
 
 def _watch_runtime_dir(*, create: bool = True) -> Path:
@@ -155,7 +156,7 @@ def _pid_cmdline(pid: int) -> str | None:
     return out or None
 
 
-def _pid_is_watcher(pid: int, agent: str) -> bool:
+def _pid_is_watcher(pid: int, agent: str, pidfile: Path | None = None) -> bool:
     """Is `pid` an agentbus watcher FOR THIS AGENT — not merely a live process?
 
     `os.kill(pid, 0)` proves a process exists, not which one (review #23,
@@ -170,7 +171,9 @@ def _pid_is_watcher(pid: int, agent: str) -> bool:
         if not line:
             return False
         argv = line.split()
-    return argv_is_watcher(argv, agent)
+    if argv_is_watcher(argv, agent):
+        return True
+    return pidfile is not None and is_unnamed_watch(argv) and started_before(pid, pidfile)
 
 
 def _watch_pids(agent: str) -> dict[str, int]:
@@ -193,7 +196,7 @@ def _watch_pids(agent: str) -> dict[str, int]:
         try:
             pid = int(Path(path).read_text().strip())
             os.kill(pid, 0)
-            if not _pid_is_watcher(pid, agent):
+            if not _pid_is_watcher(pid, agent, Path(path)):
                 msg = f"pid {pid} is not an agentbus watcher for {agent}"
                 raise ProcessLookupError(msg)
             out[Path(path).name] = pid
@@ -206,7 +209,7 @@ def _watch_pids(agent: str) -> dict[str, int]:
     try:
         pid = int(_watch_pidfile(agent).read_text().strip())
         os.kill(pid, 0)
-        if not _pid_is_watcher(pid, agent):
+        if not _pid_is_watcher(pid, agent, _watch_pidfile(agent)):
             msg = f"pid {pid} is not an agentbus watcher for {agent}"
             raise ProcessLookupError(msg)
         out["(legacy)"] = pid
@@ -266,9 +269,9 @@ def _scope_pids_by_state(pids: dict[str, int], agent: str, want_state: str) -> d
     return out
 
 
-def _require_live_watcher(pid: int, agent: str) -> None:
+def _require_live_watcher(pid: int, agent: str, pidfile: Path | None = None) -> None:
     os.kill(pid, 0)
-    if not _pid_is_watcher(pid, agent):
+    if not _pid_is_watcher(pid, agent, pidfile):
         msg = f"pid {pid} is not an agentbus watcher for {agent}"
         raise ProcessLookupError(msg)
 
@@ -288,7 +291,7 @@ def _watch_pid(agent: str, state: str | None = None) -> int | None:
         # them should stop the caller learning the rest.
         return None
     try:
-        _require_live_watcher(pid, agent)
+        _require_live_watcher(pid, agent, _watch_pidfile(agent, state))
     except (OSError, ProcessLookupError):
         # Stale pidfile from a dead (or REUSED, #28) pid. Best-effort: on a
         # read-only config dir we cannot clean it up, and failing to tidy must

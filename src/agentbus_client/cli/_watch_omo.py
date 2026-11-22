@@ -14,9 +14,7 @@ if TYPE_CHECKING:
 
 EXIT_HELD_BY_OTHER_HARNESS = 9
 EXIT_HELD = 4
-_SESSION_UUID = re.compile(
-    r"-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.json(?:\.pid)?$"
-)
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
 
 def omo_refusal(agent: str) -> int | None:
@@ -61,9 +59,17 @@ def omo_stop_note(agent: str) -> None:
         )
 
 
-def _registration_holder(state_key: str, pid: int) -> dict[str, object]:
-    match = _SESSION_UUID.search(state_key)
-    session = match.group(1) if match else None
+def _monitor_session(state_key: str, agent: str) -> str | None:
+    name = state_key.removesuffix(".pid").removeprefix(f"{agent}-")
+    head = f"monitor-{agent}-"
+    if not (name.startswith(head) and name.endswith(".json")):
+        return None
+    candidate = name[len(head) : -len(".json")]
+    return candidate if _UUID.fullmatch(candidate) else None
+
+
+def _registration_holder(state_key: str, pid: int, agent: str) -> dict[str, object]:
+    session = _monitor_session(state_key, agent)
     return {
         "kind": "session_monitor" if session else "watch",
         "pid": pid,
@@ -94,7 +100,7 @@ def cmd_watch_check(args: argparse.Namespace) -> int:
     for state_key, pid in _watch_pids(agent).items():
         if session and session in state_key:
             continue
-        holders.append(_registration_holder(state_key, pid))
+        holders.append(_registration_holder(state_key, pid, agent))
     if getattr(args, "json", False):
         _print({"agent": agent, "free": not holders, "holders": holders}, as_json=True)
     elif holders:

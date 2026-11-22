@@ -10,6 +10,7 @@ from typing import Any
 
 from agentbus_client import sealing
 
+from ._clear_fields import _refuse_clear_fields
 from .errors import AgentBusError, AuthError
 from .models import _SEAL_INFLATION_FACTOR, _server_max_attachment_bytes
 
@@ -248,6 +249,7 @@ class _Base:
         # copies of it drift, and the copy that drifts is the one nobody reads.
         if resolved.get("external"):
             return payload
+        _refuse_clear_fields(payload)
         missing = resolved.get("missing_keys") or []
         if missing:
             raise AgentBusError(

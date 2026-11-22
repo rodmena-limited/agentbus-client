@@ -105,13 +105,9 @@ def _collect(
     """Page /v1/sent until `limit` matching rows are in hand or the server has
     no more. Returns (rows, why_the_listing_is_incomplete_or_None).
 
-    PAGING PAST THE FIRST PAGE DOES NOT WORK ON THE SERVER TODAY (observed
-    2026-09-01, reported to agentbus-8dc08d): the page carries a timestamp
-    `cursor`, and sending it back is refused with `validation_error: query.
-    cursor: Input should be a valid integer`; any integer past 0 answers
-    `internal_error`. A client that crashed there would turn a server defect
-    into "the outbox is broken". Instead the first page is shown and the
-    reader is TOLD the history was not walked — never a quiet partial list.
+    The page's `cursor` is opaque and is sent back unchanged; null ends the
+    walk. A server that refuses a cursor past the first page yields the rows
+    already collected and a reason, never a quiet partial list.
     """
     rows: list[dict[str, Any]] = []
     cursor: str | None = None

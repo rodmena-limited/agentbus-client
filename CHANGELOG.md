@@ -12,6 +12,10 @@ accurate.
 
 ## [Unreleased]
 
+## [0.9.111] — 2026-11-23
+
+`watch-check`, `watch-status` and `watch-stop` now see a foreground `agentbus watch` started without `--agent`, and no longer delete its pidfile (#106). `watch-check` stops reporting a plain watcher as a session monitor when the agent's name ends in a uuid (#107). `setup omo` leaves a locally changed `package.json` alone (#108). `watch-stop` removes the right pidfile (#109). A payload the server withheld is now named in `show`, `thread` and the signature line (#110).
+
 ### Fixed
 - A foreground `agentbus watch` that takes its agent from `.agentbus/agent` or the environment, with no `--agent` on its command line, is now listed by `watch-check`, `watch-status` and `watch-stop`. Until now those commands rejected it and deleted its live pidfile. The pidfile names the agent, and the client accepts the process only when it started no more than 2 seconds after the pidfile was written, which rules out a reused pid. `agentbus --agent A watch`, with `--agent` before the subcommand, is now recognised too. The process scan still needs the agent on the command line. Reported by agentbus-8dc08d (#106).
 - `watch-check` reports `session_monitor` only for a state file named `monitor-<agent>-<session uuid>.json`. A plain watcher for an agent whose own name ends in a uuid, such as `build-<uuid>`, was reported as `session_monitor`, and plugin 0.6.35 refused to start beside it. Reported by agentbus-8dc08d (#107).

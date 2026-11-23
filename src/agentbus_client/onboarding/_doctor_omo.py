@@ -19,7 +19,7 @@ def _extension_line() -> str:
 
 def doctor_wake_omo(name: str) -> int | None:
     holder = omo_holder(name)
-    installed = (omo_extension_dir() / "index.ts").exists()
+    installed = extension_state(omo_extension_dir())[0] != MISSING
     if not holder.live:
         if installed or holder.state in (STALE, UNREADABLE):
             detail = holder.reason or "no lock file"

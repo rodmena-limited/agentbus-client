@@ -9,6 +9,7 @@ from agentbus_client.client import AgentBusError, NotFoundError
 
 from . import _common, _sigline
 from ._common import _print
+from ._payload import withheld_payload
 
 if TYPE_CHECKING:
     import argparse
@@ -61,6 +62,9 @@ def _render_thread(result: dict[str, Any], highlight_message_id: str | None = No
         if message.get("payload") is not None:
             ref = message.get("payload_schema_ref")
             print(f"    carries a structured payload{f' ({ref})' if ref else ''}")
+        withheld = withheld_payload(message)
+        if withheld:
+            print(f"    carries a structured payload the server withheld ({withheld})")
         print()
         # A READER THAT CANNOT DECRYPT MUST SAY SO — the rule
         # `unseal_message` states in its own docstring, and which `show`

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from ._payload import withheld_payload
+
 _UNKNOWN_IN_THREAD = (
     "  signature state is not served per message in this view — open a message "
     "with `agentbus show <delivery-id>` to see it"
@@ -20,6 +22,9 @@ def _blockers(delivery: dict[str, Any]) -> list[str]:
         found.append("an HTML body")
     if delivery.get("payload") is not None:
         found.append("a structured payload")
+    withheld = withheld_payload(delivery)
+    if withheld:
+        found.append(f"a structured payload the server withheld ({withheld})")
     return found
 
 

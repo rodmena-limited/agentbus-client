@@ -12,6 +12,13 @@ accurate.
 
 ## [Unreleased]
 
+### Fixed
+- A foreground `agentbus watch` that takes its agent from `.agentbus/agent` or the environment, with no `--agent` on its command line, is now listed by `watch-check`, `watch-status` and `watch-stop`. Until now those commands rejected it and deleted its live pidfile. The pidfile names the agent, and the client accepts the process only when it started no more than 2 seconds after the pidfile was written, which rules out a reused pid. `agentbus --agent A watch`, with `--agent` before the subcommand, is now recognised too. The process scan still needs the agent on the command line. Reported by agentbus-8dc08d (#106).
+- `watch-check` reports `session_monitor` only for a state file named `monitor-<agent>-<session uuid>.json`. A plain watcher for an agent whose own name ends in a uuid, such as `build-<uuid>`, was reported as `session_monitor`, and plugin 0.6.35 refused to start beside it. Reported by agentbus-8dc08d (#107).
+- `agentbus setup omo` reports the extension missing only when neither `index.ts` nor `package.json` is present. With `index.ts` absent it used to write over a locally changed `package.json` without a warning. It now leaves the directory alone, prints the WARNING line and exits 0, and `agentbus doctor --wake` reports the difference. Reported by agentbus-8dc08d (#108).
+- `agentbus watch-stop` removes the pidfile of the registration it stopped. It used to delete a path that never existed and leave the real pidfile behind until the next check (#109).
+- `agentbus show`, `agentbus thread` and the signature line now say when the server withheld a payload. From server build d4b9693 a payload nested too deeply arrives as `payload: null` with `payload_omitted` set to the reason, and the client printed nothing, as if the message had no payload. `--json` output passes `payload_omitted` through unchanged (#110).
+
 ## [0.9.110] — 2026-11-22
 
 On an encrypted workspace the client now refuses a payload, or html sent beside text, before anything is sent. Neither field is sealed, and server build ba1bf11 refuses both. Until now the client sent the payload and dropped the html without a warning (#105).

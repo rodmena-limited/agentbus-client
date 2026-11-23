@@ -38,20 +38,62 @@ def _program_end(argv: list[str]) -> int | None:
     return None
 
 
-def watch_argv_agent(argv: list[str]) -> str | None:
-    start = _program_end(argv)
-    if start is None or start >= len(argv) or argv[start] != "watch":
-        return None
-    rest = argv[start + 1 :]
+_GLOBAL_WITH_VALUE = frozenset({"--agent", "--api-key", "--base-url"})
+_GLOBAL_FLAGS = frozenset({"--json"})
+
+
+def _option_name(tok: str) -> str:
+    return tok.split("=", 1)[0]
+
+
+def _subcommand(argv: list[str], start: int) -> tuple[int, str | None] | None:
+    k = start
     agent: str | None = None
+    while k < len(argv):
+        tok = argv[k]
+        if tok in _GLOBAL_WITH_VALUE:
+            if k + 1 >= len(argv):
+                return None
+            if tok == "--agent":
+                agent = argv[k + 1]
+            k += 2
+        elif "=" in tok and _option_name(tok) in _GLOBAL_WITH_VALUE:
+            if _option_name(tok) == "--agent":
+                agent = tok[len("--agent=") :]
+            k += 1
+        elif tok in _GLOBAL_FLAGS:
+            k += 1
+        else:
+            return k, agent
+    return None
+
+
+def _parse_watch(argv: list[str]) -> tuple[bool, str | None]:
+    start = _program_end(argv)
+    if start is None:
+        return False, None
+    found = _subcommand(argv, start)
+    if found is None or argv[found[0]] != "watch":
+        return False, None
+    index, agent = found
+    rest = argv[index + 1 :]
     for j, tok in enumerate(rest):
         if tok == "--agent" and j + 1 < len(rest):
             agent = rest[j + 1]
         elif tok.startswith("--agent="):
             agent = tok[len("--agent=") :]
     if agent is None:
-        return None
-    return agent.strip("'\"") or None
+        return True, None
+    return True, agent.strip("'\"") or None
+
+
+def watch_argv_agent(argv: list[str]) -> str | None:
+    return _parse_watch(argv)[1]
+
+
+def is_unnamed_watch(argv: list[str]) -> bool:
+    is_watch, agent = _parse_watch(argv)
+    return is_watch and agent is None
 
 
 def argv_is_watcher(argv: list[str], agent: str) -> bool:

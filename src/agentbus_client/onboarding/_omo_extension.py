@@ -36,7 +36,7 @@ def _sha256(path: Path) -> str | None:
 
 def extension_state(directory: Path | None = None) -> tuple[str, list[str]]:
     directory = directory or omo_extension_dir()
-    if not (directory / "index.ts").exists():
+    if not any((directory / name).exists() for name in EXTENSION_FILES):
         return MISSING, []
     differing = [
         name for name, digest in EXTENSION_FILES.items() if _sha256(directory / name) != digest

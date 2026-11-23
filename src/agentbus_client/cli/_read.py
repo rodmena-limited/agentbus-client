@@ -11,6 +11,7 @@ from agentbus_client.client import AgentBusError, NotFoundError
 
 from . import _common, _sigline
 from ._common import _print
+from ._payload import withheld_payload
 from ._threads import _render_thread
 
 if TYPE_CHECKING:
@@ -364,6 +365,9 @@ def _print_content(delivery: dict[str, Any]) -> None:
         ref = delivery.get("payload_schema_ref")
         print(f"\n-- payload{f' ({ref})' if ref else ''}:")
         print(json.dumps(payload, indent=2, default=str))
+    withheld = withheld_payload(delivery)
+    if withheld:
+        print(f"\n-- payload: withheld by the server ({withheld}); its content is not shown")
     for attachment in delivery.get("attachments") or []:
         # F11 (issuedb #6): the size the server reports is the ON-WIRE size —
         # bytes the store holds, including age armor + base64 inflation on an

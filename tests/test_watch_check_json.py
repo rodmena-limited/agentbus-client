@@ -5,6 +5,7 @@ import secrets
 import subprocess
 import sys
 import time
+import uuid
 from typing import TYPE_CHECKING
 
 import pytest
@@ -124,15 +125,55 @@ def test_free_agent_json_and_exit_zero(
     assert json.loads(capsys.readouterr().out) == {"agent": AGENT, "free": True, "holders": []}
 
 
+UUID_AGENT = f"build-{uuid.uuid4()}"
+
+
 @pytest.mark.parametrize(
-    ("state_key", "kind", "session"),
+    ("agent", "state_key", "kind", "session"),
     [
-        (f"a-monitor-a-{SESSION}.json.pid", "session_monitor", SESSION),
-        ("a-watch-daemon.json.pid", "watch", None),
-        ("(legacy)", "watch", None),
-        (f"a-{SESSION}-extra.json.pid", "watch", None),
+        ("a", f"a-monitor-a-{SESSION}.json.pid", "session_monitor", SESSION),
+        ("a", "a-watch-daemon.json.pid", "watch", None),
+        ("a", "(legacy)", "watch", None),
+        ("a", f"a-{SESSION}-extra.json.pid", "watch", None),
+        ("a", "a-monitor-a.json.pid", "watch", None),
+        ("a", f"a-monitor-a-b-{SESSION}.json.pid", "watch", None),
+        ("a", f"a-monitor-a-{SESSION.upper()}.json.pid", "watch", None),
+        (UUID_AGENT, f"{UUID_AGENT}-watch-ws-{UUID_AGENT}.json.pid", "watch", None),
+        (UUID_AGENT, f"{UUID_AGENT}-own-{UUID_AGENT}.json.pid", "watch", None),
+        (UUID_AGENT, f"{UUID_AGENT}-monitor-{UUID_AGENT}.json.pid", "watch", None),
+        (
+            UUID_AGENT,
+            f"{UUID_AGENT}-monitor-{UUID_AGENT}-{SESSION}.json.pid",
+            "session_monitor",
+            SESSION,
+        ),
     ],
 )
-def test_registration_classification(state_key: str, kind: str, session: str | None) -> None:
-    holder = _watch_omo._registration_holder(state_key, 7)
+def test_registration_classification(
+    agent: str, state_key: str, kind: str, session: str | None
+) -> None:
+    holder = _watch_omo._registration_holder(state_key, 7, agent)
     assert holder == {"kind": kind, "pid": 7, "state_key": state_key, "session": session}
+
+
+def test_a_plain_watcher_for_a_uuid_named_agent_is_a_watch_holder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    script = tmp_path / "plain" / "agentbus"
+    script.parent.mkdir(parents=True)
+    script.write_text("import time\ntime.sleep(60)\n")
+    proc = subprocess.Popen([sys.executable, str(script), "watch", "--agent", UUID_AGENT])
+    try:
+        time.sleep(0.3)
+        _watch_runtime._watch_pidfile(UUID_AGENT, f"watch-ws-{UUID_AGENT}.json").write_text(
+            str(proc.pid)
+        )
+        monkeypatch.setenv("AGENTBUS_AGENT", UUID_AGENT)
+        assert cli.main(["watch-check", "--json", "--harness", "omo"]) == 4
+        out = json.loads(capsys.readouterr().out)
+        assert [(h["kind"], h["pid"], h["session"]) for h in out["holders"]] == [
+            ("watch", proc.pid, None)
+        ]
+    finally:
+        proc.kill()
+        proc.wait()

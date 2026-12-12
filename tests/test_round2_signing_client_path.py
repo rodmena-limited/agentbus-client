@@ -83,13 +83,38 @@ def _install_pinned_key() -> None:
     sealing.create_secret_exclusive(path, PRIVATE + "\n")
 
 
-def _send(bus: AgentBus) -> None:
+def _send(bus: AgentBus, guarantee: str | None = "fire_and_forget") -> None:
     bus.send(
         to=["zed", "bob"],
         cc=["carol", "al"],
         subject="Quarterly close",
         priority="urgent",
         text=BODY,
+        guarantee=guarantee,
+    )
+
+
+def _canonical_v2(body: dict[str, Any], *, in_reply_to: str = "") -> bytes:
+    assert body["signature_version"] == "agentbus-sig-v2"
+    return (
+        b"agentbus-sig-v2\n"
+        b"from: alice-1a2b3c\n"
+        b"to: bob,zed\n"
+        b"cc: al,carol\n"
+        b"subject: Quarterly close\n"
+        b"priority: urgent\n"
+        b"thread: \n"
+        b"in-reply-to: " + in_reply_to.encode() + b"\n"
+        b"body-sha256: " + BODY_SHA.encode() + b"\n"
+        b"attachments: 0\n"
+        b"created: " + str(body["signed_at"]).encode() + b"\n"
+        b"nonce: " + body["signature_nonce"].encode() + b"\n"
+    )
+
+
+def _verify_pinned(body: dict[str, Any], canonical: bytes) -> None:
+    Ed25519PublicKey.from_public_bytes(bech32_decode(PUBLIC)).verify(
+        bech32_decode(body["signature"]), canonical
     )
 
 
@@ -108,11 +133,11 @@ def test_send_with_pinned_key_carries_the_known_answer_signature() -> None:
 def test_send_with_generated_key_verifies_under_independent_ed25519() -> None:
     private, public = sealing.ensure_signing_keypair(AGENT)
     server = _Server()
-    _send(_bus(server))
+    _send(_bus(server), guarantee=None)
     _path, body = server.posted[0]
     raw_public = bech32_decode(public)
     Ed25519PublicKey.from_public_bytes(raw_public).verify(
-        bech32_decode(body["signature"]), CANONICAL
+        bech32_decode(body["signature"]), _canonical_v2(body)
     )
     assert body["signing_key_fingerprint"] == hashlib.sha256(raw_public).hexdigest()[:16]
     assert len(body["signing_key_fingerprint"]) == 16
@@ -140,7 +165,7 @@ def test_send_signs_over_the_resolver_answer() -> None:
     bus = _bus(server)
     bus.send(to=["room:ops"], subject="ignored", priority="urgent", text=BODY)
     _path, body = server.posted[0]
-    assert body["signature"] == CANONICAL_SIG
+    _verify_pinned(body, _canonical_v2(body))
 
 
 def test_reply_signs_over_server_derived_recipients_and_subject() -> None:
@@ -156,7 +181,7 @@ def test_reply_signs_over_server_derived_recipients_and_subject() -> None:
     _bus(server).reply("m-parent", BODY, priority="urgent")
     path, body = server.posted[-1]
     assert path == "/v1/messages/m-parent/reply"
-    assert body["signature"] == CANONICAL_SIG
+    _verify_pinned(body, _canonical_v2(body, in_reply_to="m-parent"))
     assert body["signing_key_fingerprint"] == FINGERPRINT
 
 

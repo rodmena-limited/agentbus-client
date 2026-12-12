@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from typing import TYPE_CHECKING, Any
 
@@ -84,14 +85,22 @@ def _async_bus(server: _Server) -> AsyncAgentBus:
 
 
 def _canonical(body: dict[str, Any]) -> bytes:
-    return _signing.canonical_bytes(
-        sender=AGENT,
-        to=[PEER],
-        cc=[],
-        subject="hello",
-        priority="normal",
-        body=body["text"],
-    )
+    assert body["signature_version"] == "agentbus-sig-v2"
+    lines = [
+        "agentbus-sig-v2",
+        f"from: {AGENT}",
+        f"to: {PEER}",
+        "cc: ",
+        "subject: hello",
+        "priority: normal",
+        "thread: ",
+        "in-reply-to: ",
+        f"body-sha256: {hashlib.sha256(body['text'].encode()).hexdigest()}",
+        "attachments: 0",
+        f"created: {body['signed_at']}",
+        f"nonce: {body['signature_nonce']}",
+    ]
+    return ("\n".join(lines) + "\n").encode()
 
 
 def test_send_without_any_local_key_creates_publishes_and_signs() -> None:

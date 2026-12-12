@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal, NoReturn, cast
+from typing import TYPE_CHECKING, Any, Literal, NoReturn, Self, cast
 from unittest.mock import patch
 
 import pytest
-from typing_extensions import Self
 
 from agentbus_client.watch import Watcher
 

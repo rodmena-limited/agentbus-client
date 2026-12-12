@@ -316,7 +316,7 @@ def test_cmd_watch_catches_escaped_auth_error(
     import argparse
 
     from agentbus_client import cli as cli_module, watch as watch_module
-    from agentbus_client.client import AuthError
+    from agentbus_client.client import AgentBus, AuthError
 
     args = argparse.Namespace(
         api_key="test-key",
@@ -336,6 +336,7 @@ def test_cmd_watch_catches_escaped_auth_error(
         raise AuthError(msg, code="auth_failed", status=401)
 
     monkeypatch.setattr(watch_module.Watcher, "run", _fake_run)
+    monkeypatch.setattr(AgentBus, "whoami", lambda self: {})
     rc = cli_module.cmd_watch(args)
     assert rc == 8
 
@@ -347,7 +348,7 @@ def test_cmd_watch_catches_escaped_service_unavailable(
     import argparse
 
     from agentbus_client import cli as cli_module, watch as watch_module
-    from agentbus_client.client import ServiceUnavailable
+    from agentbus_client.client import AgentBus, ServiceUnavailable
 
     args = argparse.Namespace(
         api_key="test-key",
@@ -367,5 +368,6 @@ def test_cmd_watch_catches_escaped_service_unavailable(
         raise ServiceUnavailable(msg, status=503)
 
     monkeypatch.setattr(watch_module.Watcher, "run", _fake_run)
+    monkeypatch.setattr(AgentBus, "whoami", lambda self: {})
     rc = cli_module.cmd_watch(args)
     assert rc == 3

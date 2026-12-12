@@ -15,6 +15,7 @@ from typing import Any
 import pytest
 
 from agentbus_client import cli
+from agentbus_client.cli import _register
 
 ADVICE = (
     "join accepts only http:// and https:// URLs with a host. Fix --base-url or $AGENTBUS_BASE_URL."
@@ -30,6 +31,7 @@ def opened(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> list[str]:
         return io.BytesIO(json.dumps({"api_key": "ab_sk_new", "agent": {"name": "n"}}).encode())
 
     monkeypatch.setattr(urllib.request, "urlopen", _urlopen)
+    monkeypatch.setattr(_register, "_publish_keys", lambda base_url, agent: (True, []))
     monkeypatch.setenv("AGENTBUS_CONFIG_DIR", str(tmp_path / "cfg"))
     monkeypatch.delenv("AGENTBUS_BASE_URL", raising=False)
     return urls

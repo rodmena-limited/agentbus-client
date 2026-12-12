@@ -37,7 +37,7 @@ def _since_instant(value: str | None) -> dt.datetime | None:
         return None
     try:
         delta = _parse_duration(value)
-        return dt.datetime.now(dt.timezone.utc) - delta
+        return dt.datetime.now(dt.UTC) - delta
     except (ValueError, TypeError):
         pass
     text = value.strip()
@@ -49,7 +49,7 @@ def _since_instant(value: str | None) -> dt.datetime | None:
         msg = f"--since takes a duration such as 2h or 3d, or an ISO-8601 time; got {value!r}"
         raise InputError(msg) from None
     if instant.tzinfo is None:
-        instant = instant.replace(tzinfo=dt.timezone.utc)
+        instant = instant.replace(tzinfo=dt.UTC)
     return instant
 
 
@@ -58,7 +58,7 @@ def _sent_at(row: dict[str, Any]) -> dt.datetime | None:
     if not raw:
         return None
     try:
-        return dt.datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        return dt.datetime.fromisoformat(str(raw))
     except ValueError:
         return None
 

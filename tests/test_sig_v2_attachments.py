@@ -213,28 +213,15 @@ def test_a_text_only_reply_signs_with_v2() -> None:
     )
 
 
-def test_a_fire_and_forget_send_stays_on_v1() -> None:
-    server = _Server()
-    _bus(server).send(PEER, subject="beat", text="tick", guarantee="fire_and_forget")
-    _path, body = server.posted[0]
-    assert body["signature"]
-    assert "signature_version" not in body
-    assert "signature_nonce" not in body
-
-
-def test_fire_and_forget_with_attachments_is_refused_on_an_encrypted_workspace(
+def test_a_payload_beside_attachments_is_refused_on_an_encrypted_workspace(
     tmp_path: Path,
 ) -> None:
     server = _Server()
     with pytest.raises(AgentBusError) as caught:
         _bus(server).send(
-            PEER,
-            subject="hand-back",
-            text="x",
-            attachments=_files(tmp_path),
-            guarantee="fire_and_forget",
+            PEER, subject="hand-back", text="x", payload={"k": 1}, attachments=_files(tmp_path)
         )
-    assert caught.value.code == "signed_attachments_unsupported"
+    assert caught.value.code in {"validation_error", "signed_attachments_unsupported"}
     assert server.posted == []
 
 

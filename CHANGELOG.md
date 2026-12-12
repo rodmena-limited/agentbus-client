@@ -12,6 +12,17 @@ accurate.
 
 ## [Unreleased]
 
+## [0.9.115] — 2026-12-12
+
+### Changed
+- `draft-send`, targeted reminders and fire_and_forget sends sign with agentbus-sig-v2, in the CLI and in the sync and async clients. The bus accepts v2 on these routes from production build ee0fbe7, deployed at 08:50 UTC on 2026-12-12 (#113).
+  - A draft is signed over its stored recipients, subject and thread, and over the sealed text sent with the request.
+  - A reminder for another agent is signed with that agent as the only recipient, an empty cc, the subject as sent or `(reminder)` when it is empty, priority normal, no thread and no reply-to, over the sealed text. Every fire of a repeating reminder carries that signature. A reminder to yourself is not signed.
+- An html or payload message with attachments on an encrypted workspace is refused with `signed_attachments_unsupported`, and the message no longer lists forward, drafts and fire_and_forget, which can carry v2 (#113).
+
+### Fixed
+- The 0.9.113 notes said forward kept agentbus-sig-v1. `agentbus forward` sends through the same route as `send` and has signed with v2 since 0.9.113 (#113).
+
 ## [0.9.114] — 2026-12-12
 
 ### Changed

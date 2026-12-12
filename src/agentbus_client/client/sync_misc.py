@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 from agentbus_client._timefmt import _as_instant, _duration_seconds, _expiry_instant
 
+from ._route_signing import draft_context, draft_send_body, reminder_signed
 from .errors import AgentBusError
 from .sync_verify import SyncVerifyMixin
 
@@ -210,9 +211,10 @@ class SyncMiscMixin(SyncVerifyMixin, _MixinBase):
             msg = "pass delay OR at, not both — they say the same thing two ways"
             raise ValueError(msg)
         body: dict[str, Any] = {"subject": subject, "text": text}
+        resolved: dict[str, Any] | None = None
         if target:
             body["target"] = target
-            body, _resolved = self._seal_if_needed(
+            body, resolved = self._seal_if_needed(
                 body,
                 agent,
                 resolve_body={"to": [target], "subject": subject},
@@ -231,6 +233,7 @@ class SyncMiscMixin(SyncVerifyMixin, _MixinBase):
         # with send/reply/forward, where html IS a legal field, and
         # narrowing it there to suit one caller would break the others.
         body = {k: v for k, v in body.items() if k in _REMIND_FIELDS}
+        body = reminder_signed(self._sign_if_possible, body, agent, resolved)
         for key, value in (
             ("delay_seconds", _duration_seconds(delay)),
             ("due_at", _as_instant(at)),
@@ -343,13 +346,8 @@ class SyncMiscMixin(SyncVerifyMixin, _MixinBase):
             )
             return plain
 
-        payload = self._sign_if_possible(payload, agent, resolved)
-        body = {
-            "text": payload["text"],
-            "sealed": True,
-            "signature": payload.get("signature"),
-            "signing_key_fingerprint": payload.get("signing_key_fingerprint"),
-        }
+        payload = self._sign_if_possible(payload, agent, resolved, draft_context(draft))
+        body = draft_send_body(payload)
         sent: dict[str, Any] = self._request(
             "POST", f"/v1/drafts/{draft_id}/send", json=body, agent=agent, idempotent=True
         )

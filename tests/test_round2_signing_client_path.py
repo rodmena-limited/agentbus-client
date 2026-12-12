@@ -83,7 +83,7 @@ def _install_pinned_key() -> None:
     sealing.create_secret_exclusive(path, PRIVATE + "\n")
 
 
-def _send(bus: AgentBus, guarantee: str | None = "fire_and_forget") -> None:
+def _send(bus: AgentBus, guarantee: str | None = None) -> None:
     bus.send(
         to=["zed", "bob"],
         cc=["carol", "al"],
@@ -118,14 +118,14 @@ def _verify_pinned(body: dict[str, Any], canonical: bytes) -> None:
     )
 
 
-def test_send_with_pinned_key_carries_the_known_answer_signature() -> None:
+def test_send_with_pinned_key_verifies_under_the_pinned_public_key() -> None:
     _install_pinned_key()
     server = _Server()
     _send(_bus(server))
     assert len(server.posted) == 1
     path, body = server.posted[0]
     assert path == "/v1/messages"
-    assert body["signature"] == CANONICAL_SIG
+    _verify_pinned(body, _canonical_v2(body))
     assert body["signing_key_fingerprint"] == FINGERPRINT
     assert body["text"] == BODY
 
@@ -256,6 +256,16 @@ def test_send_then_verify_round_trip_through_the_wire() -> None:
     _path, sent = sender.posted[0]
     delivery = _delivery(signature=sent["signature"])
     delivery["provenance"]["signature"]["key_fingerprint"] = sent["signing_key_fingerprint"]
+    delivery["provenance"]["signature"]["verify_yourself"].update(
+        {
+            "canonical_form": "agentbus-sig-v2",
+            "signed_at": sent["signed_at"],
+            "nonce": sent["signature_nonce"],
+            "signed_thread": "",
+            "signed_in_reply_to": "",
+            "attachments": [],
+        }
+    )
     keys = [{"fingerprint": sent["signing_key_fingerprint"], "public_key": public}]
     result = _bus(_Server(delivery=delivery, keys=keys)).verify("d-1")
     assert result["verdict"] == "valid"

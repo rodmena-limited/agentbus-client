@@ -12,7 +12,7 @@ from .errors import AgentBusError
 def v2_context(
     payload: dict[str, Any], context: dict[str, str | None] | None
 ) -> dict[str, str | None] | None:
-    if context is None or payload.get("guarantee") == "fire_and_forget":
+    if context is None:
         return None
     if payload.get("html") or payload.get("payload") is not None:
         return None

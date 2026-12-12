@@ -5,10 +5,9 @@ from __future__ import annotations
 import os
 import time
 import uuid
-from typing import Any, cast
+from typing import Any, Self, cast
 
 import httpx
-from typing_extensions import Self
 
 from ._repeat import _connection_limits, _safe_to_repeat
 from .base import _Base

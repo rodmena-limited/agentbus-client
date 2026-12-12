@@ -71,7 +71,7 @@ def test_subsecond_precision_survives() -> None:
     """RunFlow honours fire_at exactly; truncating it fires EARLY into a
     not-yet-due row, which reads as a green run that accomplished nothing.
     Their mail-api incident was exactly this."""
-    moment = dt.datetime(2026, 8, 21, 9, 0, 25, 822000, tzinfo=dt.timezone.utc)
+    moment = dt.datetime(2026, 8, 21, 9, 0, 25, 822000, tzinfo=dt.UTC)
     instant = _as_instant(moment)
     assert instant is not None
     assert "25.822" in instant
@@ -81,7 +81,7 @@ def test_a_datetime_is_never_sent_as_a_bare_local_string() -> None:
     """A naive datetime must be resolved against the local zone and converted,
     not shipped as-is for a server in another zone to read as UTC. An
     off-by-hours reminder looks like flakiness, not like a defect."""
-    naive = dt.datetime(2026, 8, 21, 9, 0, tzinfo=dt.timezone.utc).replace(tzinfo=None)
+    naive = dt.datetime(2026, 8, 21, 9, 0, tzinfo=dt.UTC).replace(tzinfo=None)
     instant = _as_instant(naive)
     assert instant is not None
     assert instant.endswith("Z")

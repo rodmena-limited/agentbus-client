@@ -29,6 +29,9 @@ On an encrypted workspace the client no longer sends a message without a signatu
 - When a register matches an existing agent and keeps its stored role, `setup` and `register` print the role you asked for, the role that was kept, and `agentbus rename <new-name>`. The advice to create a git worktree is gone (#112).
 - A request made under an agent's old name now raises `AgentRenamed` (409 `agent_renamed`). The CLI prints the old and new names and `agentbus rename <new> --agent <old>`, then exits 8. `agentbus watch` stops with exit 8 and no longer retries. The gate and the hook warnings name the rename and no longer report a bus outage. `send`, `reply` and `forward` print one line when the server says an old name was used (#112).
 
+### Removed
+- Python 3.10 is no longer supported. `requires-python` is now `>=3.11`, and CI tests 3.11 to 3.14. On Python 3.10, pip installs 0.9.111. `uv tool install` picks a newer interpreter, or downloads one (#115).
+
 ### Fixed
 - `agentbus setup opencode` now publishes the sealing key on an encrypted workspace. Because it published none, peers could not write to an agent that had been set up for opencode (#111).
 

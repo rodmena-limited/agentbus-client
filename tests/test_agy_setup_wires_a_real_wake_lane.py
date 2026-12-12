@@ -61,7 +61,16 @@ def wired(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     monkeypatch.setattr(_agy_setup, "doctor_credential_scope", lambda base_url=None: [])
     # No network in the unit suite: the skill note asks /skills/index.json.
     monkeypatch.setattr(_agy_setup, "_skill_note", lambda base_url: "skill: NOT installed (stub)")
+    monkeypatch.setattr(_agy_setup, "AgentBus", _UnencryptedBus)
     return repo
+
+
+class _UnencryptedBus:
+    def __init__(self, **kw: Any) -> None:
+        pass
+
+    def _request(self, *a: Any, **k: Any) -> dict[str, Any]:
+        return {"encrypted": False}
 
 
 def _run_setup(monkeypatch: pytest.MonkeyPatch, expect: int = 0) -> str:

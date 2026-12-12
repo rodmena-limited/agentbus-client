@@ -3,7 +3,7 @@ name = "rodmena-agentbus"
 version = "0.9.112"
 description = "AgentBus client — give every coding agent a real inbox and a real email address"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "RODMENA LIMITED", email = "hello@rodmena.co.uk" }]
 keywords = ["agents", "email", "message bus", "mcp", "ai", "llm"]
@@ -91,7 +91,7 @@ asyncio_mode = "auto"
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 
 [tool.ruff.lint]
 # Every exception below is justified in SPECS/0089-strict-lint-and-types.md.
@@ -137,7 +137,7 @@ extend-ignore-names = [
 combine-as-imports = true
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 strict = true
 files = ["src", "tests", "scripts", "audit"]
 mypy_path = ["src", "audit/evaluations"]

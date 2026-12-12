@@ -27,7 +27,7 @@
 
 set -eu
 
-VERSIONS="${AGENTBUS_TEST_PYTHONS:-3.10 3.11 3.13}"
+VERSIONS="${AGENTBUS_TEST_PYTHONS:-3.11 3.12 3.13 3.14}"
 DEPS="--with pytest --with pytest-asyncio --with httpx --with resilient-circuit>=0.5 \
 --with bulkman>=2.0 --with segno --with rich --with cryptography>=42"
 

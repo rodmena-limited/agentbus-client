@@ -6,10 +6,9 @@ import contextlib
 import os
 import time
 import uuid
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Self, cast
 
 import httpx
-from typing_extensions import Self
 
 from ._repeat import (
     _connection_limits,
@@ -254,7 +253,7 @@ class AsyncAgentBus(
             if deadline is not None:
                 try:
                     return await asyncio.wait_for(_sequence(), timeout=deadline)
-                except asyncio.TimeoutError as exc:
+                except TimeoutError as exc:
                     # A deadline IS a failure of the bus to answer in time: count
                     # it, or a slow outage never opens the breaker (S9).
                     verdict_given = True

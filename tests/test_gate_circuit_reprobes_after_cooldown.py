@@ -5,10 +5,9 @@ import json
 import sys
 import time
 import urllib.error
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, Self, cast
 
 import pytest
-from typing_extensions import Self
 
 import agentbus_client.hooks.claude_code as hk
 

@@ -51,8 +51,8 @@ def _as_instant(value: object) -> str | None:
     if isinstance(value, str):
         return value  # already formatted by the caller; server validates
     if isinstance(value, dt.datetime):
-        moment = value.astimezone(dt.timezone.utc) if value.tzinfo else value.astimezone()
-        return moment.astimezone(dt.timezone.utc).isoformat().replace("+00:00", "Z")
+        moment = value.astimezone(dt.UTC) if value.tzinfo else value.astimezone()
+        return moment.astimezone(dt.UTC).isoformat().replace("+00:00", "Z")
     msg = f"expected a datetime or ISO-8601 string, got {type(value).__name__}"
     raise ValueError(msg)
 
@@ -80,7 +80,7 @@ def _expiry_instant(expire: object) -> str | None:
     seconds = _duration_seconds(expire)
     if seconds is None:
         return None
-    return _as_instant(dt.datetime.now(dt.timezone.utc) + dt.timedelta(seconds=seconds))
+    return _as_instant(dt.datetime.now(dt.UTC) + dt.timedelta(seconds=seconds))
 
 
 def _looks_like_duration(value: object) -> bool:

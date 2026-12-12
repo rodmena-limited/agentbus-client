@@ -9,6 +9,7 @@ import httpx
 
 from agentbus_client._timefmt import _as_instant, _duration_seconds, _expiry_instant
 
+from ._signing_policy import check_attachment
 from .errors import AgentBusError, TransportError, _raise_for
 from .models import _max_attachment_bytes
 
@@ -473,11 +474,14 @@ class AsyncMiscMixin(_MixinBase):
                 msg = "this attachment is sealed and this machine holds no sealing key"
                 raise AgentBusError(msg)
             try:
-                return sealing.unseal_bytes_with_any(content, agent or self.agent)
+                data = sealing.unseal_bytes_with_any(content, agent or self.agent)
             except sealing.MalformedSealed as exc:
                 msg = f"this attachment is damaged: {exc}"
                 raise AgentBusError(msg) from exc
             except sealing.CannotDecrypt as exc:
                 msg = "this attachment was sealed to keys this machine does not hold"
                 raise AgentBusError(msg) from exc
+            opened = await self.read(delivery_id, agent=agent)
+            check_attachment(opened.get("text_body") or opened.get("text"), index, data)
+            return data
         return content

@@ -108,9 +108,20 @@ def _keys_list(bus: AgentBus, args: argparse.Namespace, agent: str, mine: str | 
     # was wrong about all three. A wrong NEGATIVE from a view that structurally
     # cannot produce a positive.
     signing = _published_signing_keys(bus, agent)
+    from ._signing_status import local_signing_fingerprint
+
+    mine_signing = local_signing_fingerprint(agent)
 
     if args.json:
-        _print({**data, "signing_keys": signing, "this_machine": mine}, as_json=True)
+        _print(
+            {
+                **data,
+                "signing_keys": signing,
+                "this_machine": mine,
+                "this_machine_signing": mine_signing,
+            },
+            as_json=True,
+        )
         return 0
     keys = data.get("keys") or []
     print(f"{agent} — {len(keys)} sealing key(s), {len(signing)} signing key(s)")
@@ -118,13 +129,20 @@ def _keys_list(bus: AgentBus, args: argparse.Namespace, agent: str, mine: str | 
         here = "  <- THIS MACHINE" if entry["fingerprint"] == mine else ""
         print(f"  sealing  {entry['fingerprint']}  {entry.get('label') or '-'}{here}")
     for entry in signing:
-        print(f"  signing  {entry['fingerprint']}  {entry.get('label') or '-'}")
+        here = "  <- THIS MACHINE" if entry["fingerprint"] == mine_signing else ""
+        print(f"  signing  {entry['fingerprint']}  {entry.get('label') or '-'}{here}")
     if not signing:
         # State the ABSENCE explicitly. "No line" is what misled the audit:
         # nothing distinguished "has none" from "was never asked".
         print(
             "  signing  (none published — peers get `unverifiable` rather than a\n"
             "           positive identity check on your mail. Fix: agentbus keys sign)"
+        )
+    if mine_signing and not any(e["fingerprint"] == mine_signing for e in signing):
+        print(
+            f"\n  This machine signs as {mine_signing}, which is NOT published, so"
+            "\n  recipients cannot verify your messages."
+            f"\n  Fix: agentbus keys sign --agent {agent}"
         )
     if mine and not any(e["fingerprint"] == mine for e in keys):
         print(

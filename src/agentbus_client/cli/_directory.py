@@ -143,6 +143,15 @@ def cmd_whoami(args: argparse.Namespace) -> int:
         _print_retired(args, bus, exc)
         return 0
     if args.json:
+        name = (result.get("agent") or {}).get("name")
+        if name:
+            from ._signing_status import signing_status
+
+            try:
+                encrypted = bool(bus._request("GET", "/v1/workspace/pubkeys").get("encrypted"))
+            except AgentBusError:
+                encrypted = False
+            result["signing_key"] = signing_status(bus, name, encrypted=encrypted)
         _print(result, as_json=True)
     else:
         workspace = result["workspace"]["slug"]
@@ -439,6 +448,9 @@ def _warn_if_unsealable(bus: AgentBus, agent: str) -> None:
         data = bus._request("GET", "/v1/workspace/pubkeys")
     except Exception:  # noqa: BLE001
         return
+    from ._signing_status import print_signing_status, signing_status
+
+    print_signing_status(signing_status(bus, agent, encrypted=bool(data.get("encrypted"))), agent)
     if not data.get("encrypted"):
         return
     sealing = {

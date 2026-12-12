@@ -28,6 +28,7 @@ class SyncClientBase:
 
     agent: str | None
     workspace: str | None
+    base_url: str
     timeout: float
     _client: Any
     _challenge_lock: Any
@@ -68,6 +69,7 @@ class AsyncClientBase:
 
     agent: str | None
     workspace: str | None
+    base_url: str
     timeout: float
     _client: Any
     _challenge_lock: Any

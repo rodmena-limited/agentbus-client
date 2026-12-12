@@ -26,8 +26,7 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from agentbus_client.client import AgentBus
-
+from ._agent_keys import publish_agent_keys
 from ._atomic_write import _dump_json
 from ._credentials import doctor_credential_scope
 from ._identity import _agent_key, _project_claude_dir, _write_worktree_identity
@@ -52,7 +51,6 @@ from ._paths import (
 from ._plugin import INSTALL_COMMANDS, PLUGIN_ID, claude_settings_path, install_wake_plugin
 from ._provision import _provision_project_agent
 from ._settings_shape import _append_ignore_entries, _object_field
-from ._signin import _sealing_publish_with_retry
 from ._skill import refresh_skill
 
 if TYPE_CHECKING:
@@ -423,55 +421,7 @@ def _setup_claude(args: argparse.Namespace) -> int:
 
     wake_ok = _wire_wake(report)
 
-    # 6b. #189 — the sealing key, when the workspace is encrypted. Placed here
-    #     because the agent identity now exists, which signin cannot assume:
-    #     an unbound operator key has no agent to publish a key FOR.
-    #
-    # Backend #243 diagnostic (thread 01M08QS3M10M49WKT8WVX3P2P7): the probe's
-    # ephemeral onboard-probe agents intermittently ended up with no published
-    # pubkey after setup, causing every subsequent send TO those agents to fail
-    # "cannot seal: no public key". The single POST used to catch any
-    # Exception silently and add one soft "NOT REGISTERED" report line — an
-    # operator who did not read the whole report never knew the agent was
-    # unreachable on an encrypted workspace. Two changes: retry the publish
-    # against transient failures (server propagation lag between the newly-
-    # minted bound key and the pubkey endpoint's read path is one class of
-    # them), and make a final failure LOUD enough that a scanning eye catches
-    # it. Setup still does not fail — a half-wired project remains worse than
-    # one that had a rough sealing publish — but the operator now sees the
-    # exact recovery command.
-    try:
-        from agentbus_client import sealing as _sealing
-
-        _bus = AgentBus(base_url=base_url, agent=name)
-        _state = _bus._request("GET", "/v1/workspace/pubkeys")
-        if _state.get("encrypted"):
-            _private, _public = _sealing.ensure_keypair(name)
-            del _private
-            _reg = _sealing_publish_with_retry(_bus, name, _public)
-            if _reg is not None:
-                report.append(
-                    f"sealing key: {_sealing.key_path(name)} (0600) "
-                    f"registered as {_reg.get('fingerprint')}"
-                )
-            else:
-                # Retries exhausted. LOUD marker so a scanning eye catches it,
-                # exact recovery command named, and — crucially — flag it
-                # visibly so ephemeral flows (CI probes, /readyz-shaped checks)
-                # can gate on the setup output.
-                report.append(
-                    f"sealing key: !!! PUBLISH FAILED after retries — "
-                    f"agent '{name}' is REGISTERED but has NO published pubkey. "
-                    f"On this encrypted workspace, peers CANNOT seal to '{name}'. "
-                    f"Recover with:  agentbus keys rotate  (regenerates + republishes)"
-                )
-    except Exception as exc:  # noqa: BLE001
-        # Non-publish failure (import, whoami, ensure_keypair). Same loud
-        # marker, same rerun guidance.
-        report.append(
-            f"sealing key: !!! NOT REGISTERED ({exc}) — "
-            f"rerun `agentbus setup` or `agentbus keys rotate` to recover"
-        )
+    keys_ok = publish_agent_keys(base_url, name, report)
 
     # 7. The skill: llms.txt calls it part of setup, so setup installs it
     #    (clean-slate finding D4). Served canonically; installed if changed.
@@ -495,4 +445,8 @@ def _setup_claude(args: argparse.Namespace) -> int:
     _wire_mcp(name, base_url, report)
     _warn_inherited_credential(base_url, report)
     _print_report(report, wake_ok=wake_ok)
-    return 0 if wake_ok else 1
+    if not keys_ok:
+        _say(
+            "!!! NOT READY: the sealing or signing key line above failed. Fix it and re-run setup."
+        )
+    return 0 if wake_ok and keys_ok else 1

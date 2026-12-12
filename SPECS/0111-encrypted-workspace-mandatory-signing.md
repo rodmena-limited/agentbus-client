@@ -7,15 +7,15 @@ REPORTED BY faultline-engine (thread 01M99M6HMA750XNDMF29HFNNR0); operator rule 
 EARS SPEC:
 - While the workspace is encrypted, when agentbus setup (every harness), agentbus register, agentbus join or agentbus signin with an agent-bound key provisions an agent, the client shall publish that agent's ed25519 signing key alongside its sealing key.
 - If publishing the signing key fails after 3 attempts, then setup, register, join and signin shall exit non-zero naming the failure and the remedy 'agentbus keys sign'.
-- While the workspace is encrypted, when the client sends, replies, forwards, sends a draft or sends a targeted reminder, it shall sign the message with the acting agent's signing key.
+- While the workspace is encrypted, when the client sends, replies, forwards or sends a draft (sync and async clients), it shall sign the message with the acting agent's signing key.
 - While the workspace is encrypted, before signing, the client shall confirm that the local signing key's public half is published for the acting agent, and shall publish it when it is not.
 - If, while the workspace is encrypted, the client cannot produce a signature with a published key, then it shall refuse to send with a typed AgentBusError naming 'agentbus keys sign'; it shall never send unsigned.
 - While the workspace is encrypted, when a message carries attachments, the client shall append a manifest of each attachment's filename and sha256 (of the plaintext bytes) to the body before sealing, so the signature covers the attachments.
-- When the client reads a message with a manifest, the read surfaces shall report whether each attachment's sha256 matches the manifest; a mismatch shall be shown as tampering.
+- When the client downloads a sealed attachment (AgentBus.attachment / AsyncAgentBus.attachment) whose message carries a manifest, it shall compare the attachment's sha256 and size with the manifest entry at that index, and shall raise ManifestMismatchError (code attachment_manifest_mismatch) on a mismatch or a missing entry.
 - agentbus keys list shall mark this machine's signing key with '<- THIS MACHINE' in text and expose 'this_machine_signing' in JSON.
 - agentbus whoami shall warn when this machine holds no signing key for the agent, or holds one whose fingerprint is not published.
 - Where the workspace is not encrypted, signing shall remain opt-in (#173) and behaviour shall not change.
-- The published-key check shall add at most 1 HTTP request per send and at most 1 per 300 s per (process, agent, fingerprint).
+- The published-key check shall add at most 1 HTTP request (GET) per 300 s per (process, base URL, agent, fingerprint), plus 1 POST only when the key is not yet published.
 
 TECHNICAL PROBLEMS:
 1. Key provisioning at enrolment (identity bootstrap).
@@ -33,3 +33,10 @@ ALTERNATIVES:
 - Missing key at send: auto-generate and publish [CHOSEN: no extra operator step, fails closed if publish fails] vs refuse until 'keys sign' run by hand [REJECTED: breaks every unprovisioned agent on upgrade].
 - Attachments: signed manifest inside sealed body [CHOSEN: works with sig-v1 and the live server, no cross-team change] vs sig-v2 covering attachments [DEFERRED: needs server change] vs refuse attachments on encrypted workspaces [REJECTED: removes a feature].
 - Published check: GET pubkey with 300 s in-process memo [CHOSEN] vs on-disk stamp forever [REJECTED: a key revoked elsewhere would keep signing with an invalid key] vs GET every send [REJECTED: needless latency in loops].
+
+
+REVISIONS (2026-12-12, during implementation):
+- Targeted reminders are NOT signed: the reminders route accepts no signature field (_REMIND_FIELDS; server forbids extra inputs). Raised with the server team (agentbus-8dc08d) together with a request for server-side rejection of unsigned mail on encrypted workspaces.
+- Attachment verification happens on download, not in `show`, because `show` does not fetch attachment bytes.
+- Pre-existing defect fixed in passing: `agentbus setup opencode` published no sealing key at all on an encrypted workspace; it now goes through the same publish_agent_keys path as claude, agy and omo.
+- `setup` (all harnesses), `register`, `join` and bound-key `signin` now exit non-zero when either key fails to publish on an encrypted workspace. Before, a sealing-key publish failure was reported but setup exited 0.

@@ -149,44 +149,28 @@ class _Base:
         agent: str | None,
         resolved: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Sign when this machine holds a signing key, otherwise send unsigned.
-
-        SILENT WHEN THERE IS NO KEY, and that is the spec: signing is opt-in and
-        unsigned mail stays first-class. An error here would make `agentbus
-        keys sign` a prerequisite for sending, which is precisely the
-        mandatory-signing bus #173 rejects.
-
-        #220: ON `_Base`, so all four surfaces share it. It used to live on the
-        sync client, and three of the four send paths — AgentBus.reply,
-        AsyncAgentBus.send, AsyncAgentBus.reply — never signed at all. The
-        FreeBSD agent found it by reading the installed client and diffing the
-        two methods line by line.
-
-        `resolved` IS THE SERVER'S ANSWER ABOUT WHAT IT WILL STORE, and it wins
-        where it is present. A reply's recipients and "Re: " subject are derived
-        server-side; the signature covers the stored values, so signing over the
-        request payload would produce a signature that verifies as INVALID —
-        which every read surface labels as tampering. An unsigned reply is
-        merely unattested; a wrongly-signed one accuses its own sender.
-        """
         from agentbus_client import _signing, sealing
 
-        # #220: THIS AGENT's key, not the machine's. A shared signing key made
-        # two agents on one box indistinguishable to the bus.
-        private = sealing.load_signing_key(agent or self.agent)
+        from ._signing_policy import SigningUnavailableError, strict
+
+        acting = agent or self.agent
+        required = strict(resolved)
+        private = sealing.load_signing_key(acting)
         if private is None:
+            if required:
+                raise SigningUnavailableError(
+                    str(acting), "this machine holds no signing key for it"
+                )
             return payload
 
-        # agentbus-sig-v1 only covers the text body. If a message has HTML, attachments,
-        # or a structured payload, signing it would create a signature that doesn't cover
-        # the entire message contents (a cryptographic bypass risk).
-        # We degrade to an unsigned message rather than failing.
-        if payload.get("html") or payload.get("attachments") or payload.get("payload") is not None:
-            # F9 (issuedb #3): write directly to STDERR, not via logging. The
-            # SDK does not know whether the CLI caller is emitting --json to
-            # stdout; the ambient logging config could route lastResort to
-            # stdout and poison a machine-readable pipe. Explicit stderr is
-            # the only source of truth that survives any caller setup.
+        unsignable = bool(payload.get("html") or payload.get("payload") is not None)
+        if not required:
+            unsignable = unsignable or bool(payload.get("attachments"))
+        if unsignable:
+            if required:
+                raise SigningUnavailableError(
+                    str(acting), "the message carries html or a payload the signature cannot cover"
+                )
             print(  # noqa: T201
                 "agentbus: this message was NOT signed. agentbus-sig-v1 covers "
                 "plain text only, and this message carries html, attachments or a "
@@ -204,7 +188,7 @@ class _Base:
             signed["signature"] = _signing.sign(
                 private,
                 _signing.canonical_bytes(
-                    sender=agent or self.agent or "",
+                    sender=acting or "",
                     to=list(over.get("to") or payload.get("to") or []),
                     cc=list(over.get("cc") or payload.get("cc") or []),
                     subject=over.get("subject") or payload.get("subject"),
@@ -215,7 +199,9 @@ class _Base:
             signed["signing_key_fingerprint"] = _signing.fingerprint(
                 _signing.public_from_private(private)
             )
-        except Exception:  # noqa: BLE001
+        except Exception as exc:
+            if required:
+                raise SigningUnavailableError(str(acting), f"signing failed ({exc})") from exc
             return payload
         return signed
 
@@ -294,7 +280,11 @@ class _Base:
                 "message would be readable by nobody"
             )
             raise AgentBusError(msg)
-        body = payload.get("text") or payload.get("html") or ""
+        from ._signing_policy import with_manifest
+
+        body = with_manifest(
+            payload.get("text") or payload.get("html") or "", payload.get("attachments") or []
+        )
         sealed = dict(payload)
         sealed["text"] = sealing.seal_for(body, keys)
         sealed["html"] = None

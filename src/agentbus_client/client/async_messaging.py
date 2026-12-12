@@ -8,6 +8,7 @@ import httpx
 
 from ._body_guard import _refuse_empty_body
 from ._reply_guard import _refuse_self_reply
+from ._signing_policy import ensure_published_async, strict
 from .attachments import _encode_attachments
 from .errors import AgentBusError, TransportError, _raise_for
 from .models import Delivery, _ack_window_seconds
@@ -344,7 +345,10 @@ class AsyncMessagingMixin(_MixinBase):
             if getattr(exc, "status", None) in (403, 404, 405):
                 return payload, None
             raise
-        return self._apply_seal(payload, resolved, agent=agent), resolved
+        sealed = self._apply_seal(payload, resolved, agent=agent)
+        if strict(resolved):
+            await ensure_published_async(self._request, self.base_url, str(agent or self.agent))
+        return sealed, resolved
 
     async def _seal_to_self_async(
         self, payload: dict[str, Any], agent: str | None

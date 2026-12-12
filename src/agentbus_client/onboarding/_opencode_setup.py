@@ -30,6 +30,7 @@ from typing import TYPE_CHECKING, Any
 
 from agentbus_client._settings_env import _settings_agent
 
+from ._agent_keys import publish_agent_keys
 from ._agy_setup import _setup_agy, teardown_agy_machine
 from ._atomic_write import _dump_json
 from ._claude_setup import _setup_claude
@@ -233,6 +234,7 @@ def _setup_opencode(args: argparse.Namespace) -> int:
         "wake: provided by the opencode PLUGIN (SSE stream + "
         "promptAsync) — opencode has no Stop hook, so no re-waker"
     )
+    keys_ok = publish_agent_keys(base_url, name, report)
     _install_opencode_skill(base_url, report)
     _warn_inherited_credential(base_url, report)
 
@@ -244,7 +246,7 @@ def _setup_opencode(args: argparse.Namespace) -> int:
         "Next: `opencode plugin @rodmena/agentbus-opencode` once (the "
         "package), then restart the opencode session."
     )
-    return 0
+    return 0 if keys_ok else 1
 
 
 def _drop_settings_identity(local: dict[str, Any], local_path: Path, removed: list[str]) -> None:

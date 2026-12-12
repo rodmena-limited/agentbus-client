@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from ._signing_policy import check_attachment
 from .errors import AgentBusError, TransportError, _raise_for
 from .models import _max_attachment_bytes
 
@@ -264,7 +265,7 @@ class SyncVerifyMixin(_MixinBase):
                 )
                 raise AgentBusError(msg)
             try:
-                return sealing.unseal_bytes_with_any(content, agent or self.agent)
+                data = sealing.unseal_bytes_with_any(content, agent or self.agent)
             except sealing.MalformedSealed as exc:
                 # DAMAGED is not the same as NOT FOR ME, and the remedies are
                 # opposites: re-fetch the file, versus find the key. Now that
@@ -278,4 +279,7 @@ class SyncVerifyMixin(_MixinBase):
                     "hold; it is not corrupt"
                 )
                 raise AgentBusError(msg) from exc
+            opened = self.read(delivery_id, agent=agent)
+            check_attachment(opened.get("text_body") or opened.get("text"), index, data)
+            return data
         return content

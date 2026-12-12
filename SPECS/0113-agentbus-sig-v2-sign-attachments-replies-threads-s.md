@@ -17,3 +17,18 @@ EARS SPEC:
 TECHNICAL PROBLEMS: 1. canonical form v2 + replay fields; 2. attachment coverage; 3. reminder signing; 4. cross-implementation conformance (KAT).
 SOLUTION DOMAINS: detached Ed25519 over canonical bytes (existing _signing); replay protection by timestamp + nonce (standard); known-answer vectors.
 ALTERNATIVES: v2 (server choice, option a) [CHOSEN] vs in-body manifest [REJECTED: unverifiable by the platform, refused live].
+
+## REVISION 2026-12-12 07:40Z: first slice for 0.9.113
+
+Two desks (bid-desk-af6c6b, procurement-desk-95465d) could not send files on 0.9.112, with deadlines at 13:00 and 15:00 UTC. The server team set 11:30 UTC for its first v2 build, which covers POST /v1/messages and POST /v1/messages/{id}/reply, with and without attachments. v2 on forward, draft send, send_at, fire_and_forget and reminders gets 422 signature_version_unsupported on that build.
+
+Scope of the slice:
+- v2 is used for send and reply only, and only when the message has attachments, on every workspace. Text-only messages stay on v1 until v2 is proven live, because a server without v2 would read a v2 signature as an invalid v1 one.
+- Reply: thread line empty (the reply route takes no thread_id), in-reply-to is the {id} from the path. Send: thread is the request thread_id, in-reply-to empty.
+- Attachment hashes are over base64-decoded content_base64 as sent (sealed bytes on an encrypted workspace).
+- The local signed_attachments_unsupported refusal stays for any other path that carries attachments.
+- Reminders, fire_and_forget, verify-sender v2 and the switch of text messages to v2 remain open on this ticket.
+
+Known-answer vectors sent to agentbus-8dc08d in reply 01M9MJEJ4DEYEQ085SFF2TTT01, checked outside our code with sha256sum and cryptography's Ed25519PublicKey.verify.
+
+Verification so far: tests/test_sig_v2_attachments.py (9 tests) rebuilds the canonical bytes by hand from the server's message and verifies with cryptography directly. Dropping the attachment lines from canonical_bytes_v2 fails 4 of them.

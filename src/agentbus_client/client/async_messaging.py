@@ -87,7 +87,9 @@ class AsyncMessagingMixin(_MixinBase):
         # #220: SIGNED TOO. This surface signed nothing at all — `send` on the
         # sync client was the only one of the four that ever did. Same ordering
         # as there: seal first, so the signature covers the stored bytes.
-        body = self._sign_if_possible(body, agent, resolved)
+        body = self._sign_if_possible(
+            body, agent, resolved, v2={"thread": thread_id, "in_reply_to": None}
+        )
         return await self._request(
             "POST",
             "/v1/messages",
@@ -151,7 +153,9 @@ class AsyncMessagingMixin(_MixinBase):
         # #220, second half: signed over the server's own answer, for the same
         # reason as the sync reply. This surface signed nothing before.
         _refuse_self_reply(resolved, agent or self.agent, message_id, allow_self=allow_self)
-        payload = self._sign_if_possible(payload, agent, resolved)
+        payload = self._sign_if_possible(
+            payload, agent, resolved, v2={"thread": None, "in_reply_to": message_id}
+        )
         return await self._request(
             "POST",
             f"/v1/messages/{message_id}/reply",

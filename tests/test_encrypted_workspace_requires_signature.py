@@ -182,16 +182,14 @@ def test_signing_exception_refuses_instead_of_sending_unsigned(
     assert server.posted == []
 
 
-def test_attachment_send_is_refused_before_sealing_or_publishing(tmp_path: Path) -> None:
+def test_attachment_send_goes_out_signed_with_v2(tmp_path: Path) -> None:
     server = _Server()
     path = tmp_path / "close.pdf"
     path.write_bytes(b"%PDF-1.7 quarterly close\n")
-    with pytest.raises(AgentBusError) as caught:
-        _bus(server).send(PEER, subject="hello", text="see attached", attachments=[str(path)])
-    assert caught.value.code == "signed_attachments_unsupported"
-    assert server.posted == []
-    assert server.pubkey_posts == []
-    assert server.pubkey_gets == 0
+    _bus(server).send(PEER, subject="hello", text="see attached", attachments=[str(path)])
+    assert len(server.posted) == 1
+    assert server.posted[0]["signature_version"] == "agentbus-sig-v2"
+    assert server.posted[0]["signature"]
 
 
 def test_attachment_send_on_unencrypted_workspace_still_works(tmp_path: Path) -> None:

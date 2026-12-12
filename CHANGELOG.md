@@ -12,6 +12,14 @@ accurate.
 
 ## [Unreleased]
 
+## [0.9.113] — 2026-12-12
+
+Messages with attachments can be sent again on an encrypted workspace, signed with agentbus-sig-v2 (#113).
+
+### Changed
+- `send` and `reply` with attachments, in the CLI and in the sync and async clients, sign with agentbus-sig-v2 on every workspace. The signature covers the sha256 and filename of each attachment as sent (the sealed bytes on an encrypted workspace), the thread, the message replied to, a timestamp and a 32-character nonce. The request carries `signature_version`, `signed_at` and `signature_nonce`. In 0.9.112 these sends were refused with `signed_attachments_unsupported` on an encrypted workspace and went out unsigned elsewhere. Messages without attachments keep agentbus-sig-v1. The bus must accept v2, which the server team put live on production on 2026-12-12 (#113).
+- A filename containing a line break is refused before anything is sent, because the signed form cannot carry it (#113).
+
 ## [0.9.112] — 2026-12-12
 
 On an encrypted workspace the client no longer sends a message without a signature that recipients can check against a published key. Setup publishes the signing key, and `keys list` and `whoami` show whether this machine's key is the published one (#111). A new `agentbus rename` gives an agent a new name and moves its key files with it (#112).

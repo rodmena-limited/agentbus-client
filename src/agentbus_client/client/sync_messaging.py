@@ -112,7 +112,9 @@ class SyncMessagingMixin(_MixinBase):
         # a recipient verifies before decrypting. Signing the plaintext instead
         # would make every signature on an encrypted workspace unverifiable by
         # anyone but a recipient — a state nobody reads after the first week.
-        body = self._sign_if_possible(body, agent, resolved)
+        body = self._sign_if_possible(
+            body, agent, resolved, v2={"thread": thread_id, "in_reply_to": None}
+        )
         return self._request(
             "POST",
             "/v1/messages",
@@ -190,7 +192,9 @@ class SyncMessagingMixin(_MixinBase):
         # derives for a reply, so the resolver returns them and we sign over that
         # answer rather than re-deriving "Re: " here.
         _refuse_self_reply(resolved, agent or self.agent, message_id, allow_self=allow_self)
-        payload = self._sign_if_possible(payload, agent, resolved)
+        payload = self._sign_if_possible(
+            payload, agent, resolved, v2={"thread": None, "in_reply_to": message_id}
+        )
         return self._request(
             "POST",
             f"/v1/messages/{message_id}/reply",

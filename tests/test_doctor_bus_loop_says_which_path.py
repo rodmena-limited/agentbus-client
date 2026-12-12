@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Any
 
 from agentbus_client import onboarding, sealing
 from agentbus_client.cli import _common, _diag
+from agentbus_client.onboarding import _doctor_version
 
 if TYPE_CHECKING:
     import pytest
@@ -51,6 +52,7 @@ def _doctor(monkeypatch: pytest.MonkeyPatch, bus: _Bus) -> str:
     monkeypatch.setattr(_common, "_bus", lambda _a: bus)
     monkeypatch.setattr(onboarding, "doctor_credential_scope", lambda base_url=None: [])
     monkeypatch.setattr(onboarding, "skill_state", lambda base_url=None: ("current", "ok"))
+    monkeypatch.setattr(_doctor_version, "cli_freshness", lambda _v: ("current", "stub"))
     lines: list[str] = []
     monkeypatch.setattr("builtins.print", lambda *a, **k: lines.append(" ".join(map(str, a))))
     _diag.cmd_doctor(argparse.Namespace(wake=False, agent=None))

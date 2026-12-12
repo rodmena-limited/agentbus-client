@@ -71,7 +71,7 @@ def test_sync_reply_refuses_before_any_request(monkeypatch: pytest.MonkeyPatch) 
     posted: list[str] = []
     monkeypatch.setattr(bus, "_as_message_id", lambda ident, agent=None: ident)
     monkeypatch.setattr(bus, "_seal_if_needed", _resolved_to_self)
-    monkeypatch.setattr(bus, "_sign_if_possible", lambda payload, agent, resolved: payload)
+    monkeypatch.setattr(bus, "_sign_if_possible", lambda payload, agent, resolved, **_k: payload)
 
     def request(*a: Any, **k: Any) -> dict[str, Any]:
         posted.append(a[1])
@@ -97,7 +97,7 @@ def test_async_reply_refuses_before_any_request(monkeypatch: pytest.MonkeyPatch)
         return {}
 
     monkeypatch.setattr(bus, "_seal_if_needed", seal)
-    monkeypatch.setattr(bus, "_sign_if_possible", lambda payload, agent, resolved: payload)
+    monkeypatch.setattr(bus, "_sign_if_possible", lambda payload, agent, resolved, **_k: payload)
     monkeypatch.setattr(bus, "_request", request)
     with pytest.raises(SelfReplyError):
         asyncio.run(bus.reply("msg_1", "hello"))

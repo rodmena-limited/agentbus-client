@@ -5,6 +5,7 @@ import time
 from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
+from ._key_change import change_key, change_key_async
 from .errors import AgentBusError
 
 if TYPE_CHECKING:
@@ -86,7 +87,9 @@ def _publish_body(public: str) -> dict[str, Any]:
     return {"public_key": public, "label": _label(), "algorithm": "ed25519"}
 
 
-def ensure_published(request: Callable[..., dict[str, Any]], base_url: str, agent: str) -> str:
+def ensure_published(
+    request: Callable[..., dict[str, Any]], base_url: str, agent: str, current: str | None = None
+) -> str:
     public, fingerprint = _local(agent)
     key = _memo_key(base_url, agent, fingerprint)
     if _fresh(key):
@@ -100,7 +103,7 @@ def ensure_published(request: Callable[..., dict[str, Any]], base_url: str, agen
         published = set()
     if fingerprint not in published:
         try:
-            request("POST", path, json=_publish_body(public), agent=agent)
+            change_key(request, "POST", path, agent, current, json=_publish_body(public))
         except AgentBusError as exc:
             raise _publish_failed(agent, exc) from exc
     _confirmed[key] = time.monotonic()
@@ -108,7 +111,10 @@ def ensure_published(request: Callable[..., dict[str, Any]], base_url: str, agen
 
 
 async def ensure_published_async(
-    request: Callable[..., Awaitable[dict[str, Any]]], base_url: str, agent: str
+    request: Callable[..., Awaitable[dict[str, Any]]],
+    base_url: str,
+    agent: str,
+    current: str | None = None,
 ) -> str:
     public, fingerprint = _local(agent)
     key = _memo_key(base_url, agent, fingerprint)
@@ -125,7 +131,9 @@ async def ensure_published_async(
         published = set()
     if fingerprint not in published:
         try:
-            await request("POST", path, json=_publish_body(public), agent=agent)
+            await change_key_async(
+                request, "POST", path, agent, current, json=_publish_body(public)
+            )
         except AgentBusError as exc:
             raise _publish_failed(agent, exc) from exc
     _confirmed[key] = time.monotonic()

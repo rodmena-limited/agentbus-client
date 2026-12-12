@@ -67,6 +67,7 @@ class AgentBus(
         agent: str | None = None,
         idempotent: bool = False,
         idempotency_key: str | None = None,
+        bearer: str | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         # REG-7 (round-3 audit): mint the idempotency key ONCE HERE, outside
@@ -94,7 +95,10 @@ class AgentBus(
                     method,
                     path,
                     headers=self._headers(
-                        agent, idempotent=idempotent, idempotency_key=idempotency_key
+                        agent,
+                        idempotent=idempotent,
+                        idempotency_key=idempotency_key,
+                        bearer=bearer,
                     ),
                     timeout=attempt_timeout,
                     **kwargs,

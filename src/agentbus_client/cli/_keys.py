@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any
 
 from agentbus_client import _signing, sealing
 from agentbus_client.client import AgentBus, AgentBusError
+from agentbus_client.client._key_change import change_key
 
 from . import _common
 from ._common import _harden_if_possible, _print
@@ -48,15 +49,17 @@ def _keys_sign(
     # whichever agent happened to run it, so the second agent on a box published
     # the FIRST one's key as its own.
     _private, public = sealing.ensure_signing_keypair(agent)
-    published = bus._request(
+    published = change_key(
+        bus._request,
         "POST",
         f"/v1/agents/{agent}/pubkey",
+        agent,
+        bus.api_key,
         json={
             "public_key": public,
             "label": args.label or _sealing_hostname(),
             "algorithm": "ed25519",
         },
-        agent=agent,
     )
     digest = _signing.fingerprint(public)
     if args.json:
@@ -201,9 +204,12 @@ def _keys_rotate(bus: AgentBus, args: argparse.Namespace, agent: str, mine: str 
             _harden_if_possible(superseded)
             path.unlink()
     _private, public = sealing.ensure_keypair(agent)
-    published = bus._request(
+    published = change_key(
+        bus._request,
         "POST",
         f"/v1/agents/{agent}/pubkey",
+        agent,
+        bus.api_key,
         json={"public_key": public, "label": args.label or _sealing_hostname()},
     )
     new_fp = sealing.fingerprint(public)
@@ -397,7 +403,13 @@ def _keys_revoke(bus: AgentBus, args: argparse.Namespace, agent: str, mine: str 
     from urllib.parse import quote
 
     params = f"?reason={quote(args.reason)}" if getattr(args, "reason", None) else ""
-    result = bus._request("DELETE", f"/v1/agents/{agent}/pubkey/{args.fingerprint}{params}")
+    result = change_key(
+        bus._request,
+        "DELETE",
+        f"/v1/agents/{agent}/pubkey/{args.fingerprint}{params}",
+        agent,
+        bus.api_key,
+    )
     # ALREADY-REVOKED IS A SUCCESS, and saying so beats a second attempt or a
     # panic over what was in fact a no-op.
     if isinstance(result, dict) and result.get("already"):

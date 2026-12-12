@@ -347,7 +347,9 @@ class AsyncMessagingMixin(_MixinBase):
             raise
         sealed = self._apply_seal(payload, resolved, agent=agent)
         if strict(resolved):
-            await ensure_published_async(self._request, self.base_url, str(agent or self.agent))
+            await ensure_published_async(
+                self._request, self.base_url, str(agent or self.agent), self.api_key
+            )
         return sealed, resolved
 
     async def _seal_to_self_async(

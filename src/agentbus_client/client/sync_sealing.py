@@ -70,7 +70,7 @@ class SyncSealingMixin(_MixinBase):
             raise
         sealed = self._apply_seal(payload, resolved, agent=agent)
         if strict(resolved):
-            ensure_published(self._request, self.base_url, str(agent or self.agent))
+            ensure_published(self._request, self.base_url, str(agent or self.agent), self.api_key)
         return sealed, resolved
 
     def _seal_to_self(self, payload: dict[str, Any], agent: str | None) -> dict[str, Any]:

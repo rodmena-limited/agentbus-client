@@ -108,6 +108,7 @@ class AsyncAgentBus(
         # 3 positional args to a 2-param _headers was legal Python but a real
         # correctness hole for anyone using the async client.
         idempotency_key: str | None = None,
+        bearer: str | None = None,
         **kwargs: Any,
     ) -> dict[str, Any]:
         # Mint the key ONCE OUTSIDE the retry loop, same rule as the sync path.
@@ -128,7 +129,10 @@ class AsyncAgentBus(
                     method,
                     path,
                     headers=self._headers(
-                        agent, idempotent=idempotent, idempotency_key=idempotency_key
+                        agent,
+                        idempotent=idempotent,
+                        idempotency_key=idempotency_key,
+                        bearer=bearer,
                     ),
                     timeout=attempt_timeout,
                     **kwargs,

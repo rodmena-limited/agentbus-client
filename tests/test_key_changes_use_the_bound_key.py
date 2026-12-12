@@ -12,7 +12,7 @@ from agentbus_client import _signing, sealing
 from agentbus_client.cli import _keys
 from agentbus_client.client import AgentBus, AgentBusError, AsyncAgentBus, _signing_policy as policy
 from agentbus_client.client._key_change import NEEDS_BOUND_KEY
-from agentbus_client.onboarding._identity import _keys_dir
+from agentbus_client.onboarding._paths import _keys_dir
 
 AGENT = "carol-116aaa"
 PEER = "dave-116bbb"

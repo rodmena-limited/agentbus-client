@@ -165,6 +165,9 @@ class _Base:
                 )
             return payload
 
+        from ._sig_v2 import v2_context
+
+        v2 = v2_context(payload, v2)
         has_attachments = bool(payload.get("attachments"))
         if has_attachments and v2 is None and required:
             refuse_unsignable_attachments(acting)
@@ -189,7 +192,7 @@ class _Base:
 
         signed = dict(payload)
         over = resolved or {}
-        if has_attachments and v2 is not None:
+        if v2 is not None:
             from ._sig_v2 import signed_v2
 
             return signed_v2(

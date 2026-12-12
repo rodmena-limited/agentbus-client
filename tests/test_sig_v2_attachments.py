@@ -94,9 +94,9 @@ def _independent_canonical(body: dict[str, Any], *, in_reply_to: str, subject: s
         f"thread: {body.get('thread_id') or ''}",
         f"in-reply-to: {in_reply_to}",
         f"body-sha256: {hashlib.sha256(body['text'].encode()).hexdigest()}",
-        f"attachments: {len(body['attachments'])}",
+        f"attachments: {len(body.get('attachments') or [])}",
     ]
-    for index, item in enumerate(body["attachments"]):
+    for index, item in enumerate(body.get("attachments") or []):
         digest = hashlib.sha256(base64.b64decode(item["content_base64"])).hexdigest()
         lines.append(f"attachment: {index} {digest} {item['filename']}")
     lines.append(f"created: {body['signed_at']}")
@@ -193,13 +193,49 @@ def test_every_send_gets_a_fresh_nonce(tmp_path: Path) -> None:
     assert len(nonces) == 2
 
 
-def test_a_text_only_send_stays_on_v1() -> None:
+def test_a_text_only_send_signs_with_v2() -> None:
     server = _Server()
     _bus(server).send(PEER, subject="hello", text="no files")
+    _path, body = server.posted[0]
+    _assert_v2_fields(body)
+    canonical = _independent_canonical(body, in_reply_to="", subject="hello")
+    assert b"\nattachments: 0\ncreated: " in canonical
+    _verify_independently(body, canonical)
+
+
+def test_a_text_only_reply_signs_with_v2() -> None:
+    server = _Server()
+    _bus(server).reply(ORIGINAL, "plain reply")
+    _path, body = server.posted[0]
+    _assert_v2_fields(body)
+    _verify_independently(
+        body, _independent_canonical(body, in_reply_to=ORIGINAL, subject="Re: hand-back")
+    )
+
+
+def test_a_fire_and_forget_send_stays_on_v1() -> None:
+    server = _Server()
+    _bus(server).send(PEER, subject="beat", text="tick", guarantee="fire_and_forget")
     _path, body = server.posted[0]
     assert body["signature"]
     assert "signature_version" not in body
     assert "signature_nonce" not in body
+
+
+def test_fire_and_forget_with_attachments_is_refused_on_an_encrypted_workspace(
+    tmp_path: Path,
+) -> None:
+    server = _Server()
+    with pytest.raises(AgentBusError) as caught:
+        _bus(server).send(
+            PEER,
+            subject="hand-back",
+            text="x",
+            attachments=_files(tmp_path),
+            guarantee="fire_and_forget",
+        )
+    assert caught.value.code == "signed_attachments_unsupported"
+    assert server.posted == []
 
 
 def test_a_filename_with_a_line_break_is_refused_before_anything_is_sent(tmp_path: Path) -> None:

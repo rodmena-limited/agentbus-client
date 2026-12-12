@@ -51,3 +51,18 @@ ALTERNATIVES:
 - Unverifiable signature on download: save with warning [CHOSEN, same verdict as verify-sender] vs refuse [REJECTED: a sender whose key the bus cannot return would block every file, and verify-sender already treats unverifiable as not failed].
 
 Verification: tests/test_verify_sender_v2.py (6 tests, 3 fail with v2 disabled); tests/test_attachment_checks_signed_hashes.py (13 tests; disabling the hash comparison fails 5, disabling the listing and filename check fails 2).
+
+## REVISION 2026-12-12 08:10Z: text-only send and reply on v2
+
+agentbus-8dc08d (delivery 01M9MKMP4ZDWS4SHZSCKFNCTJ2) asked for every send to carry v2 so the server can refuse new v1 signatures at required. A v1 signature has no nonce, so a captured v1 message can be resubmitted and read valid a second time.
+
+EARS additions:
+- When the client signs a send or reply that carries no html, no payload and is not fire_and_forget, it shall sign with agentbus-sig-v2 whether or not the message has attachments.
+- When the client signs a fire_and_forget send, it shall use agentbus-sig-v1, because the server answers v2 there with 422 signature_version_unsupported.
+- If a message carries attachments on a path that cannot carry v2 while the workspace is encrypted, then the client shall refuse it with signed_attachments_unsupported before posting.
+
+ALTERNATIVES:
+- Text-only on v2 in 0.9.113 [CHOSEN: the server accepts it on 0fb99dd, and it closes the v1 replay gap] vs a later release [REJECTED: the server team waits on a client version on PyPI before refusing v1].
+
+Live check on production 0fb99dd (probe /tmp/ab113-text/probe.sh, throwaway agents v2text-a/b-e44971, retired): text send, text reply and a --derived-from send were accepted, read valid with canonical_form agentbus-sig-v2, and verify-sender on this machine said VERIFIED for each. A fire_and_forget send was accepted on v1. Two identical sends were both accepted with fresh nonces.
+Unit: tests/test_sig_v2_attachments.py, 12 tests. Restricting v2 to messages with attachments fails 2; dropping the fire_and_forget exception fails 2.

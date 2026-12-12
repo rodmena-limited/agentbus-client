@@ -28,6 +28,7 @@ class AgentBusError(Exception):
         self.code = code
         self.status = status
         self.body = body or {}
+        self.retry_after_seconds: float | None = None
 
 
 class AuthError(AgentBusError):
@@ -109,7 +110,16 @@ def _raise_for(response: httpx.Response) -> None:
         cls = AgentRenamed
     else:
         cls = _ERRORS.get(response.status_code, AgentBusError)
-    raise cls(detail, code=code, status=response.status_code, body=body)
+    error = cls(detail, code=code, status=response.status_code, body=body)
+    error.retry_after_seconds = _retry_after_header(response)
+    raise error
+
+
+def _retry_after_header(response: httpx.Response) -> float | None:
+    raw = (response.headers.get("retry-after") or "").strip()
+    if raw.isdigit():
+        return float(raw)
+    return None
 
 
 def _decoded_body(response: httpx.Response) -> Any:  # noqa: ANN401

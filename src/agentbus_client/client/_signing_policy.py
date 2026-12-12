@@ -6,6 +6,7 @@ from http import HTTPStatus
 from typing import TYPE_CHECKING, Any
 
 from ._key_change import change_key, change_key_async
+from ._lookup_wait import lookup, lookup_async
 from .errors import AgentBusError
 
 if TYPE_CHECKING:
@@ -96,7 +97,11 @@ def ensure_published(
         return fingerprint
     path = f"/v1/agents/{agent}/pubkey"
     try:
-        published = _published(request("GET", path, params={"algorithm": "ed25519"}, agent=agent))
+        published = _published(
+            lookup(
+                lambda: request("GET", path, params={"algorithm": "ed25519"}, agent=agent), agent
+            )
+        )
     except AgentBusError as exc:
         if exc.status != HTTPStatus.NOT_FOUND:
             raise _lookup_failed(agent, exc) from exc
@@ -123,7 +128,9 @@ async def ensure_published_async(
     path = f"/v1/agents/{agent}/pubkey"
     try:
         published = _published(
-            await request("GET", path, params={"algorithm": "ed25519"}, agent=agent)
+            await lookup_async(
+                lambda: request("GET", path, params={"algorithm": "ed25519"}, agent=agent), agent
+            )
         )
     except AgentBusError as exc:
         if exc.status != HTTPStatus.NOT_FOUND:

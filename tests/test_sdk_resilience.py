@@ -113,6 +113,7 @@ class _StubResp:
             self.content = body
             self._body = None
         self.text = self.content.decode() if isinstance(self.content, bytes) else ""
+        self.headers: dict[str, str] = {}
 
     def json(self) -> Any:
         return self._body

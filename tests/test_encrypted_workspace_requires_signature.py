@@ -131,7 +131,10 @@ def test_publish_failure_refuses_the_send_and_posts_nothing() -> None:
     assert caught.value.code == "signing_unavailable"
 
 
-def test_lookup_failure_refuses_the_send_and_posts_nothing() -> None:
+def test_lookup_failure_refuses_the_send_and_posts_nothing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AGENTBUS_SIGNING_LOOKUP_WAIT", "0")
     server = _Server()
     server.fail_lookup = True
     with pytest.raises(AgentBusError, match="could not say whether its signing key is published"):

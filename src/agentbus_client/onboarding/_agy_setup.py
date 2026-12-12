@@ -38,6 +38,8 @@ from http import HTTPStatus
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from agentbus_client.client import AgentBus
+
 from ._agent_keys import publish_agent_keys
 from ._agy_plugin import (
     PLUGIN_VERSION,
@@ -204,7 +206,7 @@ def _merge_hooks(plugin_dir: Path, hook_bin: str, report: list[str]) -> None:
 
 
 def _publish_sealing_key(base_url: str, name: str, report: list[str]) -> bool:
-    return publish_agent_keys(base_url, name, report)
+    return publish_agent_keys(base_url, name, report, AgentBus)
 
 
 def _audit_inherited_credential(base_url: str, report: list[str]) -> None:

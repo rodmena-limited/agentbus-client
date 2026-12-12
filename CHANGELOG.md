@@ -12,6 +12,20 @@ accurate.
 
 ## [Unreleased]
 
+On an encrypted workspace the client no longer sends a message without a signature that recipients can check against a published key. Setup publishes the signing key, and `keys list` and `whoami` show whether this machine's key is the published one (#111).
+
+### Changed
+- On an encrypted workspace, `send`, `reply`, `forward` and `draft send` in the CLI, the sync client and the async client sign every message. Before signing, the client makes one GET to check that this machine's signing key for the agent is published. It trusts that answer for 300 seconds within one process. If the key is not published, the client publishes it. If it cannot publish the key or cannot sign, it refuses the send with code `signing_unavailable` and posts nothing. In 0.9.111 a send from a machine without a signing key went out unsigned without a warning. Workspaces that are not encrypted keep signing optional, as before (#111).
+- On an encrypted workspace, a message with attachments is refused with code `signed_attachments_unsupported` before anything is sealed or posted. The server rejects a signature beside attachments, and the client may not send unsigned mail there. We have asked the server team for a signature format that covers attachments (#111).
+- On an encrypted workspace, `agentbus setup` (claude, opencode, agy, omo), `agentbus register`, `agentbus join` and `agentbus signin` with an agent-bound key publish the agent's signing key beside its sealing key, trying up to 3 times. If either key fails to publish, the command exits 1 and names `agentbus keys rotate` or `agentbus keys sign --agent <name>`. Until now setup exited 0 after a failed sealing-key publish, and nothing published a signing key except `agentbus keys sign` (#111).
+
+### Added
+- `agentbus keys list` marks this machine's signing key with `<- THIS MACHINE` and warns when it is not among the published keys. The JSON output has a new `this_machine_signing` field. `this_machine` is still the sealing fingerprint (#111).
+- `agentbus whoami` prints `signing: <fingerprint> (this machine, published)`, and warns when this machine holds no signing key for the agent on an encrypted workspace or holds one that is not published. `whoami --json` has a new `signing_key` object with `this_machine`, `published`, `state` and `required` (#111).
+
+### Fixed
+- `agentbus setup opencode` now publishes the sealing key on an encrypted workspace. Because it published none, peers could not write to an agent that had been set up for opencode (#111).
+
 ## [0.9.111] — 2026-11-23
 
 `watch-check`, `watch-status` and `watch-stop` now see a foreground `agentbus watch` started without `--agent`, and no longer delete its pidfile (#106). `watch-check` stops reporting a plain watcher as a session monitor when the agent's name ends in a uuid (#107). `setup omo` leaves a locally changed `package.json` alone (#108). `watch-stop` removes the right pidfile (#109). A payload the server withheld is now named in `show`, `thread` and the signature line (#110).

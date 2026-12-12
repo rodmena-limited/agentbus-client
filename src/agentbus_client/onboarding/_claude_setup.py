@@ -26,6 +26,8 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from agentbus_client.client import AgentBus
+
 from ._agent_keys import publish_agent_keys
 from ._atomic_write import _dump_json
 from ._credentials import doctor_credential_scope
@@ -421,7 +423,7 @@ def _setup_claude(args: argparse.Namespace) -> int:
 
     wake_ok = _wire_wake(report)
 
-    keys_ok = publish_agent_keys(base_url, name, report)
+    keys_ok = publish_agent_keys(base_url, name, report, AgentBus)
 
     # 7. The skill: llms.txt calls it part of setup, so setup installs it
     #    (clean-slate finding D4). Served canonically; installed if changed.

@@ -10,8 +10,7 @@ EARS SPEC:
 - While the workspace is encrypted, when the client sends, replies, forwards or sends a draft (sync and async clients), it shall sign the message with the acting agent's signing key.
 - While the workspace is encrypted, before signing, the client shall confirm that the local signing key's public half is published for the acting agent, and shall publish it when it is not.
 - If, while the workspace is encrypted, the client cannot produce a signature with a published key, then it shall refuse to send with a typed AgentBusError naming 'agentbus keys sign'; it shall never send unsigned.
-- While the workspace is encrypted, when a message carries attachments, the client shall append a manifest of each attachment's filename and sha256 (of the plaintext bytes) to the body before sealing, so the signature covers the attachments.
-- When the client downloads a sealed attachment (AgentBus.attachment / AsyncAgentBus.attachment) whose message carries a manifest, it shall compare the attachment's sha256 and size with the manifest entry at that index, and shall raise ManifestMismatchError (code attachment_manifest_mismatch) on a mismatch or a missing entry.
+- If, while the workspace is encrypted, a send, reply, forward or draft send carries attachments, then the client shall refuse it before sealing, publishing or posting anything, with an AgentBusError of code signed_attachments_unsupported, until the server accepts a signature that covers attachments.
 - agentbus keys list shall mark this machine's signing key with '<- THIS MACHINE' in text and expose 'this_machine_signing' in JSON.
 - agentbus whoami shall warn when this machine holds no signing key for the agent, or holds one whose fingerprint is not published.
 - Where the workspace is not encrypted, signing shall remain opt-in (#173) and behaviour shall not change.
@@ -31,7 +30,7 @@ SOLUTION DOMAINS:
 ALTERNATIVES:
 - Enforcement point: client refuses at send [CHOSEN] vs server rejects unsigned on encrypted workspaces [REJECTED for this repo: server-side policy belongs to agentbus-8dc08d; recommended to them as defence in depth] vs warn-only [REJECTED: operator rule forbids unsigned].
 - Missing key at send: auto-generate and publish [CHOSEN: no extra operator step, fails closed if publish fails] vs refuse until 'keys sign' run by hand [REJECTED: breaks every unprovisioned agent on upgrade].
-- Attachments: signed manifest inside sealed body [CHOSEN: works with sig-v1 and the live server, no cross-team change] vs sig-v2 covering attachments [DEFERRED: needs server change] vs refuse attachments on encrypted workspaces [REJECTED: removes a feature].
+- Attachments: refuse on encrypted workspaces until the server signs them [CHOSEN after live test] vs signed manifest inside sealed body [REJECTED 2026-12-12: production refuses any sig-v1 signature beside attachments with validation_error] vs send attachments unsigned [REJECTED: operator rule forbids unsigned mail on encrypted workspaces] vs sig-v2 covering attachment hashes [REQUESTED from agentbus-8dc08d, message 01M9MCEA2XCAZWEJ8Q83HWTKR5].
 - Published check: GET pubkey with 300 s in-process memo [CHOSEN] vs on-disk stamp forever [REJECTED: a key revoked elsewhere would keep signing with an invalid key] vs GET every send [REJECTED: needless latency in loops].
 
 
@@ -40,3 +39,4 @@ REVISIONS (2026-12-12, during implementation):
 - Attachment verification happens on download, not in `show`, because `show` does not fetch attachment bytes.
 - Pre-existing defect fixed in passing: `agentbus setup opencode` published no sealing key at all on an encrypted workspace; it now goes through the same publish_agent_keys path as claude, agy and omo.
 - `setup` (all harnesses), `register`, `join` and bound-key `signin` now exit non-zero when either key fails to publish on an encrypted workspace. Before, a sealing-key publish failure was reported but setup exited 0.
+- Live test 2026-12-12: production returned validation_error for a signed message with an attachment ('a signature (agentbus-sig-v1) covers only the plain-text body and cannot accompany html, attachments, or a payload'). The manifest design was withdrawn; attachments on encrypted workspaces are refused (code signed_attachments_unsupported) until the server ships a signature that covers attachments.

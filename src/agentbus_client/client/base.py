@@ -236,6 +236,10 @@ class _Base:
         if resolved.get("external"):
             return payload
         _refuse_clear_fields(payload)
+        if payload.get("attachments"):
+            from ._signing_policy import refuse_unsignable_attachments
+
+            refuse_unsignable_attachments(agent or self.agent)
         missing = resolved.get("missing_keys") or []
         if missing:
             raise AgentBusError(
@@ -280,11 +284,7 @@ class _Base:
                 "message would be readable by nobody"
             )
             raise AgentBusError(msg)
-        from ._signing_policy import with_manifest
-
-        body = with_manifest(
-            payload.get("text") or payload.get("html") or "", payload.get("attachments") or []
-        )
+        body = payload.get("text") or payload.get("html") or ""
         sealed = dict(payload)
         sealed["text"] = sealing.seal_for(body, keys)
         sealed["html"] = None

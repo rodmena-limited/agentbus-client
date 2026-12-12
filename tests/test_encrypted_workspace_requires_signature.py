@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import base64
-import hashlib
 import json
 from typing import TYPE_CHECKING, Any
 
@@ -184,30 +182,25 @@ def test_signing_exception_refuses_instead_of_sending_unsigned(
     assert server.posted == []
 
 
-def test_attachment_send_is_signed_and_the_manifest_covers_the_bytes(tmp_path: Path) -> None:
+def test_attachment_send_is_refused_before_sealing_or_publishing(tmp_path: Path) -> None:
     server = _Server()
-    data = b"%PDF-1.7 quarterly close\n" * 40
     path = tmp_path / "close.pdf"
-    path.write_bytes(data)
+    path.write_bytes(b"%PDF-1.7 quarterly close\n")
+    with pytest.raises(AgentBusError) as caught:
+        _bus(server).send(PEER, subject="hello", text="see attached", attachments=[str(path)])
+    assert caught.value.code == "signed_attachments_unsupported"
+    assert server.posted == []
+    assert server.pubkey_posts == []
+    assert server.pubkey_gets == 0
+
+
+def test_attachment_send_on_unencrypted_workspace_still_works(tmp_path: Path) -> None:
+    server = _Server(encrypted=False)
+    path = tmp_path / "close.pdf"
+    path.write_bytes(b"%PDF-1.7 quarterly close\n")
     _bus(server).send(PEER, subject="hello", text="see attached", attachments=[str(path)])
-
-    message = server.posted[0]
-    assert message["signature"].startswith("absigv1")
-    opened = sealing.unseal_with_any(message["text"], PEER)
-    digest = hashlib.sha256(data).hexdigest()
-    assert opened.startswith("see attached\n")
-    assert f"{policy.MANIFEST_HEADER}\nsha256:{digest} {len(data)} close.pdf\n" in opened
-    assert policy.check_attachment(opened, 0, data) is True
-    with pytest.raises(policy.ManifestMismatchError):
-        policy.check_attachment(opened, 0, data + b"x")
-    with pytest.raises(policy.ManifestMismatchError):
-        policy.check_attachment(opened, 1, data)
-    sealed_attachment = base64.b64decode(message["attachments"][0]["content_base64"])
-    assert sealing.unseal_bytes_with_any(sealed_attachment, PEER) == data
-
-
-def test_check_attachment_without_manifest_reports_absence() -> None:
-    assert policy.check_attachment("plain body", 0, b"x") is None
+    assert len(server.posted) == 1
+    assert "signature" not in server.posted[0]
 
 
 def test_unencrypted_workspace_keeps_signing_opt_in() -> None:

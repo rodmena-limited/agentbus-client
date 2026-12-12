@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import socket
 import time
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from agentbus_client.client import AgentBus
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _DELAYS = (0.0, 0.4, 1.0)
 
@@ -80,16 +83,22 @@ def workspace_encrypted(bus: _KeyBus) -> bool:
     return bool(bus._request("GET", "/v1/workspace/pubkeys").get("encrypted"))
 
 
-def publish_agent_keys(base_url: str | None, name: str, report: list[str]) -> bool:
+def publish_agent_keys(
+    base_url: str | None,
+    name: str,
+    report: list[str],
+    factory: Callable[..., Any] = AgentBus,
+) -> bool:
     try:
-        bus = AgentBus(base_url=base_url, agent=name)
+        bus = factory(base_url=base_url, agent=name)
         encrypted = workspace_encrypted(bus)
     except Exception as exc:  # noqa: BLE001
         report.append(
             f"keys: !!! could not ask the bus whether this workspace is encrypted "
-            f"({type(exc).__name__}: {exc}). Re-run setup."
+            f"({type(exc).__name__}: {exc}). On an encrypted workspace the first send "
+            f"publishes the signing key or refuses. To publish both keys now, re-run setup."
         )
-        return False
+        return True
     if not encrypted:
         report.append("sealing and signing keys: not required (workspace is not encrypted)")
         return True

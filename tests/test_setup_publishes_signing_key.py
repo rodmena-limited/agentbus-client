@@ -41,15 +41,14 @@ def _no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("agentbus_client.onboarding._agent_keys.time.sleep", lambda _s: None)
 
 
-def _patch_bus(monkeypatch: pytest.MonkeyPatch, bus: _Bus) -> None:
-    monkeypatch.setattr(_agent_keys, "AgentBus", lambda **_k: bus)
+def _publish(bus: _Bus, report: list[str]) -> bool:
+    return _agent_keys.publish_agent_keys("https://bus.test", AGENT, report, lambda **_k: bus)
 
 
 def test_encrypted_setup_publishes_sealing_then_signing(monkeypatch: pytest.MonkeyPatch) -> None:
     bus = _Bus()
-    _patch_bus(monkeypatch, bus)
     report: list[str] = []
-    assert _agent_keys.publish_agent_keys("https://bus.test", AGENT, report) is True
+    assert _publish(bus, report) is True
     _priv, signing_public = sealing.ensure_signing_keypair(AGENT)
     _priv2, sealing_public = sealing.ensure_keypair(AGENT)
     assert bus.posts[0] == {"public_key": sealing_public}
@@ -65,9 +64,8 @@ def test_signing_publish_failure_fails_setup_after_three_attempts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     bus = _Bus(fail_signing=3)
-    _patch_bus(monkeypatch, bus)
     report: list[str] = []
-    assert _agent_keys.publish_agent_keys("https://bus.test", AGENT, report) is False
+    assert _publish(bus, report) is False
     failed = [line for line in report if line.startswith("signing key:")]
     assert len(failed) == 1
     assert "PUBLISH FAILED after 3 attempts" in failed[0]
@@ -76,30 +74,28 @@ def test_signing_publish_failure_fails_setup_after_three_attempts(
 
 def test_transient_signing_failure_recovers_on_retry(monkeypatch: pytest.MonkeyPatch) -> None:
     bus = _Bus(fail_signing=2)
-    _patch_bus(monkeypatch, bus)
-    assert _agent_keys.publish_agent_keys("https://bus.test", AGENT, []) is True
+    assert _publish(bus, []) is True
     assert [p.get("algorithm") for p in bus.posts] == [None, "ed25519"]
 
 
 def test_unencrypted_setup_publishes_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     bus = _Bus(encrypted=False)
-    _patch_bus(monkeypatch, bus)
     report: list[str] = []
-    assert _agent_keys.publish_agent_keys("https://bus.test", AGENT, report) is True
+    assert _publish(bus, report) is True
     assert bus.posts == []
     assert sealing.load_signing_key(AGENT) is None
 
 
-def test_unreachable_encryption_question_fails_setup(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_unreachable_encryption_question_is_loud_but_not_fatal() -> None:
     class _Down(_Bus):
         def _request(self, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
             msg = "down"
             raise AgentBusError(msg, status=503)
 
-    _patch_bus(monkeypatch, _Down())
     report: list[str] = []
-    assert _agent_keys.publish_agent_keys("https://bus.test", AGENT, report) is False
-    assert report[0].startswith("keys: !!!")
+    assert _publish(_Down(), report) is True
+    assert report[0].startswith("keys: !!! could not ask the bus")
+    assert "the first send publishes the signing key or refuses" in report[0]
 
 
 def test_signin_with_bound_key_fails_when_signing_publish_fails(

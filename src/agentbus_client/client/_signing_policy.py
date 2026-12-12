@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import base64
-import hashlib
 import socket
 import time
 from http import HTTPStatus
@@ -13,7 +11,6 @@ if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
 CONFIRM_SECONDS = 300.0
-MANIFEST_HEADER = "-- agentbus attachment manifest v1 --"
 _confirmed: dict[tuple[str, str, str], float] = {}
 
 
@@ -26,6 +23,17 @@ class SigningUnavailableError(AgentBusError):
         )
         super().__init__(detail, code="signing_unavailable")
         self.agent = agent
+
+
+def refuse_unsignable_attachments(agent: str | None) -> None:
+    msg = (
+        f"refusing to send as {agent}: this workspace is encrypted, every message must be "
+        "signed, and the bus does not yet accept a signature beside attachments "
+        "(agentbus-sig-v1 covers the text body only). Nothing was sent. Until the bus "
+        "accepts signed attachments, share the file another way and send its sha256 "
+        "in a signed text message."
+    )
+    raise AgentBusError(msg, code="signed_attachments_unsupported")
 
 
 def strict(resolved: dict[str, Any] | None) -> bool:
@@ -127,59 +135,3 @@ async def ensure_published_async(
 def forget(agent: str | None = None) -> None:
     for key in [k for k in _confirmed if agent is None or k[1] == agent]:
         _confirmed.pop(key, None)
-
-
-def manifest_lines(items: list[dict[str, Any]]) -> list[str]:
-    lines = []
-    for item in items:
-        raw = base64.b64decode(item["content_base64"])
-        name = str(item.get("filename") or "").replace("\n", " ").replace("\r", " ")
-        lines.append(f"sha256:{hashlib.sha256(raw).hexdigest()} {len(raw)} {name}")
-    return lines
-
-
-def with_manifest(body: str, items: list[dict[str, Any]]) -> str:
-    if not items:
-        return body
-    return "\n".join([body, "", MANIFEST_HEADER, *manifest_lines(items)]) + "\n"
-
-
-def parse_manifest(text: str) -> list[tuple[str, int, str]] | None:
-    marker = f"\n{MANIFEST_HEADER}\n"
-    at = text.rfind(marker)
-    if at < 0:
-        return None
-    entries = []
-    for line in text[at + len(marker) :].splitlines():
-        if not line.startswith("sha256:"):
-            break
-        digest, _, rest = line[len("sha256:") :].partition(" ")
-        size, _, name = rest.partition(" ")
-        if not size.isdigit():
-            break
-        entries.append((digest, int(size), name))
-    return entries
-
-
-class ManifestMismatchError(AgentBusError):
-    pass
-
-
-def check_attachment(text: str | None, index: int, data: bytes) -> bool | None:
-    entries = parse_manifest(text or "")
-    if entries is None:
-        return None
-    if index >= len(entries):
-        msg = (
-            f"attachment {index} is not listed in the signed manifest of this message, "
-            "so it was added after the sender signed it. Treat it as tampered."
-        )
-        raise ManifestMismatchError(msg, code="attachment_manifest_mismatch")
-    digest, size, name = entries[index]
-    if hashlib.sha256(data).hexdigest() != digest or len(data) != size:
-        msg = (
-            f"attachment {index} ({name}) does not match the sha256 in the sender's signed "
-            "manifest, so it was altered after signing. Treat it as tampered."
-        )
-        raise ManifestMismatchError(msg, code="attachment_manifest_mismatch")
-    return True

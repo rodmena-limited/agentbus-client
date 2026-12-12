@@ -1,0 +1,35 @@
+# #111 Encrypted workspace: every message signed with a published, valid signing key
+
+Ticket: issuedb #111
+
+REPORTED BY faultline-engine (thread 01M99M6HMA750XNDMF29HFNNR0); operator rule 2026-12-12: in an encrypted workspace no agent may send without a signature, all signing keys must be valid, and recipients must always be able to recognise and validate the sender.
+
+EARS SPEC:
+- While the workspace is encrypted, when agentbus setup (every harness), agentbus register, agentbus join or agentbus signin with an agent-bound key provisions an agent, the client shall publish that agent's ed25519 signing key alongside its sealing key.
+- If publishing the signing key fails after 3 attempts, then setup, register, join and signin shall exit non-zero naming the failure and the remedy 'agentbus keys sign'.
+- While the workspace is encrypted, when the client sends, replies, forwards, sends a draft or sends a targeted reminder, it shall sign the message with the acting agent's signing key.
+- While the workspace is encrypted, before signing, the client shall confirm that the local signing key's public half is published for the acting agent, and shall publish it when it is not.
+- If, while the workspace is encrypted, the client cannot produce a signature with a published key, then it shall refuse to send with a typed AgentBusError naming 'agentbus keys sign'; it shall never send unsigned.
+- While the workspace is encrypted, when a message carries attachments, the client shall append a manifest of each attachment's filename and sha256 (of the plaintext bytes) to the body before sealing, so the signature covers the attachments.
+- When the client reads a message with a manifest, the read surfaces shall report whether each attachment's sha256 matches the manifest; a mismatch shall be shown as tampering.
+- agentbus keys list shall mark this machine's signing key with '<- THIS MACHINE' in text and expose 'this_machine_signing' in JSON.
+- agentbus whoami shall warn when this machine holds no signing key for the agent, or holds one whose fingerprint is not published.
+- Where the workspace is not encrypted, signing shall remain opt-in (#173) and behaviour shall not change.
+- The published-key check shall add at most 1 HTTP request per send and at most 1 per 300 s per (process, agent, fingerprint).
+
+TECHNICAL PROBLEMS:
+1. Key provisioning at enrolment (identity bootstrap).
+2. Send-time enforcement of origin authentication (fail closed).
+3. Coverage of attachments under a body-only signature format (sig-v1).
+4. Operator visibility of local vs published key state.
+
+SOLUTION DOMAINS:
+- Sealing-key provisioning already in _signin._ensure_sealing_key / _sealing_publish_with_retry (codebase pattern, reuse).
+- Detached signatures over a canonical form (agentbus-sig-v1, server module agentbus.signing).
+- Signed manifest / hash list (as in signed package indexes): authenticate content by hash inside a signed container.
+
+ALTERNATIVES:
+- Enforcement point: client refuses at send [CHOSEN] vs server rejects unsigned on encrypted workspaces [REJECTED for this repo: server-side policy belongs to agentbus-8dc08d; recommended to them as defence in depth] vs warn-only [REJECTED: operator rule forbids unsigned].
+- Missing key at send: auto-generate and publish [CHOSEN: no extra operator step, fails closed if publish fails] vs refuse until 'keys sign' run by hand [REJECTED: breaks every unprovisioned agent on upgrade].
+- Attachments: signed manifest inside sealed body [CHOSEN: works with sig-v1 and the live server, no cross-team change] vs sig-v2 covering attachments [DEFERRED: needs server change] vs refuse attachments on encrypted workspaces [REJECTED: removes a feature].
+- Published check: GET pubkey with 300 s in-process memo [CHOSEN] vs on-disk stamp forever [REJECTED: a key revoked elsewhere would keep signing with an invalid key] vs GET every send [REJECTED: needless latency in loops].

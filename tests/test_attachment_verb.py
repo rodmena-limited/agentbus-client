@@ -41,7 +41,7 @@ class _Bus:
     def read(self, _delivery_id: Any) -> dict[str, Any]:
         return {"attachments": self._attachments}
 
-    def attachment(self, delivery_id: str, index: Any) -> Any:
+    def attachment(self, delivery_id: str, index: Any, **_k: Any) -> Any:
         self.asked.append((delivery_id, index))
         return self._data
 
@@ -192,7 +192,7 @@ def test_attachment_write_does_not_escape_cwd(
         def read(self, delivery_id: str) -> dict[str, Any]:
             return {"attachments": [{"filename": "../OUTSIDE/PWNED.txt", "size": 5}]}
 
-        def attachment(self, delivery_id: str, index: Any) -> bytes:
+        def attachment(self, delivery_id: str, index: Any, **_k: Any) -> bytes:
             return b"PWNED"
 
     monkeypatch.chdir(tmp_path)

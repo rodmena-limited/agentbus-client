@@ -32,3 +32,22 @@ Scope of the slice:
 Known-answer vectors sent to agentbus-8dc08d in reply 01M9MJEJ4DEYEQ085SFF2TTT01, checked outside our code with sha256sum and cryptography's Ed25519PublicKey.verify.
 
 Verification so far: tests/test_sig_v2_attachments.py (9 tests) rebuilds the canonical bytes by hand from the server's message and verifies with cryptography directly. Dropping the attachment lines from canonical_bytes_v2 fails 4 of them.
+
+## REVISION 2026-12-12 08:30Z: verify-sender v2 and checked downloads
+
+The live probe on production build 0fb99dd showed the server accepting v2 send and reply and reporting the signature valid, while our verify-sender said NOT VERIFIED, because it rebuilt the v1 form. On an encrypted workspace the signed hashes are of the sealed bytes, so a user cannot compare them with the decrypted file that `agentbus attachment` writes.
+
+EARS additions:
+- When verify-sender reads a message whose verify_yourself.canonical_form is agentbus-sig-v2, the client shall rebuild the v2 canonical bytes from verify_yourself (signed_at, nonce, signed_thread, signed_in_reply_to, attachments) and verify the Ed25519 signature locally.
+- If verify_yourself lacks signed_at or nonce for a v2 signature, then the client shall report the signature unverifiable, which is not a failed signature.
+- When `agentbus attachment` saves a file from a delivery signed with v2, the client shall verify the signature and compare the sha256 of the stored bytes, before decryption, with the signed hash for that index.
+- If the stored hash differs from the signed hash, then the client shall raise attachment_hash_mismatch and write no file.
+- If the number of listed attachments differs from the number signed, or a listed filename differs from the signed filename, or the signature is invalid, then the client shall refuse to save and write no file.
+- If the signature is unverifiable (sender key not fetchable), then the client shall save the file and print a warning saying it was not checked.
+- If the delivery carries no v2 signature, then the client shall save the file and print that it is not covered by a sender signature.
+
+ALTERNATIVES:
+- Download check: compare stored bytes before unsealing inside attachment() [CHOSEN] vs print hashes and leave the user to compare [REJECTED: the user only ever holds the plaintext on an encrypted workspace, so the printed hashes cannot be matched].
+- Unverifiable signature on download: save with warning [CHOSEN, same verdict as verify-sender] vs refuse [REJECTED: a sender whose key the bus cannot return would block every file, and verify-sender already treats unverifiable as not failed].
+
+Verification: tests/test_verify_sender_v2.py (6 tests, 3 fail with v2 disabled); tests/test_attachment_checks_signed_hashes.py (13 tests; disabling the hash comparison fails 5, disabling the listing and filename check fails 2).

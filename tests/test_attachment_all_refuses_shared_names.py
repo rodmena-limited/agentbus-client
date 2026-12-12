@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import argparse
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
@@ -20,7 +20,7 @@ class _Bus:
     def read(self, _delivery_id: str) -> dict[str, object]:
         return {"attachments": self._attachments}
 
-    def attachment(self, _delivery_id: str, index: int) -> bytes:
+    def attachment(self, _delivery_id: str, index: int, **_k: Any) -> bytes:
         self.fetched.append(index)
         return self._data[index]
 

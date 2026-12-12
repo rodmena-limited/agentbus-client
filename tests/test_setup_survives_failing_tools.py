@@ -150,8 +150,10 @@ def test_a_healthy_encrypted_signin_stores_the_key_and_publishes(
 ) -> None:
     assert _signin.cmd_signin(_signin_args()) == 0
     assert "export AGENTBUS_API_KEY=ab_sk_alpha" in signin_box["key_file"].read_text()
-    assert signin_box["bus"].posted == ["/v1/agents/alpha/pubkey"]
-    assert "sealing key ready" in capsys.readouterr().out
+    assert signin_box["bus"].posted == ["/v1/agents/alpha/pubkey"] * 2
+    out = capsys.readouterr().out
+    assert "sealing key ready" in out
+    assert "signing key:" in out
 
 
 def test_an_unusable_sealing_key_path_still_stores_the_credential(
@@ -289,5 +291,5 @@ def test_a_second_signin_after_the_server_recovers_exits_zero(
     assert _signin.cmd_signin(_signin_args()) == 1
     signin_box["bus"].refuse_publish = False
     assert _signin.cmd_signin(_signin_args()) == 0
-    assert signin_box["bus"].posted == ["/v1/agents/alpha/pubkey"] * 2
+    assert signin_box["bus"].posted == ["/v1/agents/alpha/pubkey"] * 3
     assert "sealing key ready" in capsys.readouterr().out

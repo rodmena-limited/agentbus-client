@@ -140,24 +140,28 @@ def test_helper_survives_final_failure_being_a_different_exception_shape(
 # ------------------------------------------------------------- loud message
 
 
-def test_report_line_on_publish_failure_is_loud_enough_to_notice() -> None:
-    """Golden-string check: the report line the setup path writes when the
-    publish helper returns None must contain a visible marker (something
-    stronger than a soft 'NOT REGISTERED') and name an actionable recovery
-    command. This is verified by reading the setup source, because writing
-    a full end-to-end test of _setup_claude is a fixture heap.
+def test_report_line_on_publish_failure_is_loud_enough_to_notice(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from agentbus_client.onboarding import _agent_keys
 
-    The failing text WAS:
-      'sealing key: NOT REGISTERED ({exc}) — rerun `agentbus setup`'
-    which sits between a dozen other 'sealing key: ...' lines in the
-    report and reads as routine on a scanning eye. Any refactor that
-    strips the '!!!' or drops the recovery command names this test."""
-    import inspect
+    monkeypatch.setattr("agentbus_client.onboarding._agent_keys.time.sleep", lambda _s: None)
 
-    src = inspect.getsource(onboarding._setup_claude)
-    # The loud marker in the publish-failed branch.
-    assert "!!! PUBLISH FAILED" in src
-    # The exit-loud marker for the non-publish exception branch.
-    assert "!!! NOT REGISTERED" in src
-    # An actionable recovery is named in at least one of the branches.
-    assert "agentbus keys rotate" in src
+    class _Refusing:
+        def _request(self, method: str, path: str, **_kw: Any) -> dict[str, Any]:
+            if method == "GET":
+                return {"encrypted": True}
+            msg = "publish refused"
+            raise RuntimeError(msg)
+
+    report: list[str] = []
+    ok = _agent_keys.publish_agent_keys(
+        "https://bus.test", "ephemeral-agent", report, lambda **_k: _Refusing()
+    )
+    assert ok is False
+    sealing_line = next(line for line in report if line.startswith("sealing key:"))
+    assert "!!! PUBLISH FAILED after 3 attempts" in sealing_line
+    assert "agentbus keys rotate" in sealing_line
+    signing_line = next(line for line in report if line.startswith("signing key:"))
+    assert "!!! PUBLISH FAILED after 3 attempts" in signing_line
+    assert "agentbus keys sign --agent ephemeral-agent" in signing_line

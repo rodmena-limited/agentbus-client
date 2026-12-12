@@ -123,7 +123,9 @@ def _wire_setup(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, index: dict[str
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     monkeypatch.chdir(repo)
     monkeypatch.setattr(_omo_setup, "_provision_project_agent", lambda a, r, h: "omo-0a1b2c")
-    monkeypatch.setattr(_omo_setup, "_publish_sealing_key", lambda b, n, r: r.append("sealing: ok"))
+    monkeypatch.setattr(
+        _omo_setup, "_publish_sealing_key", lambda b, n, r: r.append("sealing: ok") or True
+    )
 
     def fake_get(url: str, **_kw: Any) -> _Resp:
         if url.endswith("/skills/index.json"):

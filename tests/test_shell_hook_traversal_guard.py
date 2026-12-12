@@ -36,10 +36,15 @@ def _run_snippet(snippet: str, home: Path, agent: str) -> str:
     snippet = snippet.replace("exec agentbus-hook monitor", "echo KEY=${AGENTBUS_API_KEY:-NONE}")
     # Append an echo to reveal what got sourced (the real snippets don't print it).
     snippet += "; echo KEY=${AGENTBUS_API_KEY:-NONE}"
+    stub_bin = home / "stub-bin"
+    stub_bin.mkdir(exist_ok=True)
+    hook = stub_bin / "agentbus-hook"
+    hook.write_text("#!/bin/sh\nexit 0\n")
+    hook.chmod(0o755)
     env = {
         "HOME": str(home),
         "AGENTBUS_AGENT": agent,
-        "PATH": os.environ.get("PATH", ""),
+        "PATH": f"{stub_bin}{os.pathsep}{os.environ.get('PATH', '')}",
     }
     proc = subprocess.run(
         ["sh", "-c", snippet],

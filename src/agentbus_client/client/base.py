@@ -110,8 +110,9 @@ class _Base:
         *,
         idempotent: bool = False,
         idempotency_key: str | None = None,
+        bearer: str | None = None,
     ) -> dict[str, str]:
-        headers = {"Authorization": f"Bearer {self.api_key}"}
+        headers = {"Authorization": f"Bearer {bearer or self.api_key}"}
         acting = agent or self.agent
         if acting:
             headers["X-AgentBus-Agent"] = acting

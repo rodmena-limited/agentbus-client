@@ -56,6 +56,7 @@ def _rotate() -> tuple[str, str]:
 
     class _NoServer:
         agent = "a"
+        api_key = "ab_sk_rotation_test"
 
         def _request(self, *_a: object, **_k: object) -> dict[str, bool]:
             return {"ok": True}

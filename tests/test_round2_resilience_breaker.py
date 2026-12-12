@@ -45,6 +45,7 @@ class _Resp:
         self._body = body
         self.content = json.dumps(body).encode()
         self.text = self.content.decode()
+        self.headers: dict[str, str] = {}
 
     def json(self) -> dict[str, Any]:
         return self._body

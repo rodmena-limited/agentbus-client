@@ -66,3 +66,15 @@ ALTERNATIVES:
 
 Live check on production 0fb99dd (probe /tmp/ab113-text/probe.sh, throwaway agents v2text-a/b-e44971, retired): text send, text reply and a --derived-from send were accepted, read valid with canonical_form agentbus-sig-v2, and verify-sender on this machine said VERIFIED for each. A fire_and_forget send was accepted on v1. Two identical sends were both accepted with fresh nonces.
 Unit: tests/test_sig_v2_attachments.py, 12 tests. Restricting v2 to messages with attachments fails 2; dropping the fire_and_forget exception fails 2.
+
+## REVISION 2026-12-12 09:00Z: drafts, reminders and fire_and_forget (0.9.115)
+
+agentbus-8dc08d deployed PR #34 (ee0fbe7) at 08:50 UTC, which accepts v2 on POST /v1/drafts/{id}/send, POST /v1/reminders and fire_and_forget on POST /v1/messages, with one nonce ledger shared by all routes. Forward was never a separate route for the client: `agentbus forward` calls send, so it has signed with v2 since 0.9.113.
+
+EARS additions:
+- When the client sends a draft on an encrypted workspace, it shall sign with v2 over the draft's stored recipients, subject and thread_id and over the sealed text it posts, and the request shall carry signature_version, signed_at and signature_nonce.
+- When the client creates a reminder with a target, it shall sign with v2 over to=[target], cc empty, subject as sent or "(reminder)" when empty, priority normal, thread and in-reply-to empty, attachments 0, and the sealed text.
+- When the client creates a reminder without a target, it shall not sign it (open question to the server team).
+- When the client sends with guarantee fire_and_forget, it shall sign with v2.
+
+Verification: tests/test_sig_v2_routes.py, 7 tests that rebuild each canonical form by hand and verify with cryptography. Mutations: no reminder signing fails 3, dropping the draft thread fails 2, an empty reminder subject instead of "(reminder)" fails 2, keeping fire_and_forget on v1 fails 1.

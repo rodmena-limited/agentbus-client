@@ -106,6 +106,7 @@ SECTIONS: tuple[tuple[str, tuple[tuple[str, str], ...]], ...] = (
             ("identities", "Every agent credentialled on this machine"),
             ("device-id", "This machine's stable device id"),
             ("keys", "See, rotate and revoke sealing keys"),
+            ("rename", "Rename this agent and move its local wiring"),
             ("retire", "Stand an agent down (reversible)"),
             ("refresh-skill", "Re-download the served SKILL.md"),
         ),

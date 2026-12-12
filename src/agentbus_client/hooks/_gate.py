@@ -55,6 +55,8 @@ import urllib.error
 import urllib.request
 from typing import TYPE_CHECKING, Any
 
+from agentbus_client._renamed import RENAMED_PREFIX, renamed_text_from_bytes
+
 from . import _identity
 from ._gate_input import _bus_reachable, _read_tool_call, fit_to_guard_limit, gate_setting
 from ._identity import _resolve_agent
@@ -66,6 +68,7 @@ if TYPE_CHECKING:
 __all__ = ["_bus_reachable", "fit_to_guard_limit", "pre_tool_use"]
 
 
+_HTTP_CONFLICT = 409
 _HTTP_GONE = 410
 _HTTP_UNPROCESSABLE = 422
 _HTTP_SERVER_ERROR = 500
@@ -270,6 +273,10 @@ def _consult_guard(
             if exc.code == _HTTP_GONE:
                 retired_detail = _retired_detail_from(exc)
                 break
+            if exc.code == _HTTP_CONFLICT:
+                with contextlib.suppress(Exception):
+                    retired_detail = renamed_text_from_bytes(exc.read())
+                break
             # 5xx is "we could not answer"; 4xx is an answer we must not retry.
             # Retrying a 401 would hammer the bus with a credential that will
             # never work, and turn one clear failure into two.
@@ -295,6 +302,14 @@ def _decide_without_verdict(
     # must degrade, not imprison. The action is allowed because the guard
     # could not produce a verdict — and the warning says so loudly, so a
     # degraded session is never mistaken for a protected one.
+    if retired_detail and retired_detail.startswith(RENAMED_PREFIX):
+        with contextlib.suppress(Exception):
+            record_gate_degraded(agent, "identity_renamed", retired_detail)
+        return _decide(
+            "allow",
+            f"{retired_detail} The guard could not check this action because this "
+            "checkout still acts as the old name, so it runs UNVETTED until you do.",
+        )
     if retired_detail:
         # SEV-1-A telemetry: agent-retired is a real, actionable state.
         with contextlib.suppress(Exception):

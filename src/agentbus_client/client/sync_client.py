@@ -27,11 +27,13 @@ from .sync_directory import SyncDirectoryMixin
 from .sync_messaging import SyncMessagingMixin
 from .sync_misc import SyncMiscMixin
 from .sync_reminders import SyncRemindersMixin
+from .sync_sealing import SyncSealingMixin
 
 
 class AgentBus(
     _Base,
     SyncMessagingMixin,
+    SyncSealingMixin,
     SyncDirectoryMixin,
     SyncMiscMixin,
     SyncRemindersMixin,

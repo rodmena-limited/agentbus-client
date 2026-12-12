@@ -337,7 +337,7 @@ def agy_box(
     monkeypatch.setattr(_identity, "_git_root_or_none", lambda: repo)
     monkeypatch.setattr(_agy_setup, "doctor_credential_scope", lambda base_url=None: [])
     monkeypatch.setattr(_agy_setup, "_skill_note", lambda base_url: "skill: stub")
-    monkeypatch.setattr(_agy_setup, "_publish_sealing_key", lambda b, n, report: None)
+    monkeypatch.setattr(_agy_setup, "_publish_sealing_key", lambda b, n, report: True)
     plugin = _paths.agy_plugin_dir()
     plugin.mkdir(parents=True)
     return {"repo": repo, "manifest": plugin / "plugin.json", "hooks": plugin / "hooks.json"}

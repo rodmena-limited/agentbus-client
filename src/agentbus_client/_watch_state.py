@@ -28,12 +28,13 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-import httpx
+import httpx  # noqa: TC002
 
 # ruff: noqa: F401
 # Split into sibling modules (review #23, file-size cap); every name is re-exported
 # here so `watch.<name>` keeps resolving. Tests patch helpers on the defining module.
 from . import _watch_common, _watch_handlers
+from ._renamed import renamed_names
 from ._watch_common import (
     STREAM_HEALTHY_SECONDS,
     STREAM_KEEPALIVE_SECONDS,
@@ -49,7 +50,7 @@ from ._watch_handlers import (
     notify_command,
     print_line,
 )
-from .client import AgentBus, AgentBusError, AuthError
+from .client import AgentBus, AgentBusError, AgentRenamed, AuthError
 
 if TYPE_CHECKING:  # #48
     from ._watch_base import WatcherBase as _WatcherBase
@@ -159,6 +160,19 @@ class WatcherStateMixin(_WatcherBase):
         status = self._credential_refusal()
         self._last_refusal = status
         return status is not None
+
+    @staticmethod
+    def _raise_if_renamed(response: httpx.Response) -> None:
+        if response.status_code != 409:  # noqa: PLR2004
+            return
+        try:
+            response.read()
+            body = response.json()
+        except Exception:  # noqa: BLE001
+            return
+        if renamed_names(body) is not None:
+            detail = str(body.get("detail") or "agent renamed")
+            raise AgentRenamed(detail, code="agent_renamed", status=409, body=body)
 
     @staticmethod
     def _terminal_auth_error(status: int, where: str) -> AuthError:

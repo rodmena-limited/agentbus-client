@@ -8,6 +8,7 @@ import sys
 import tempfile
 from typing import TYPE_CHECKING, Any
 
+from agentbus_client._renamed import renamed_notices
 from agentbus_client.client import AgentBusError
 
 from . import _common
@@ -136,6 +137,8 @@ def cmd_forward(args: argparse.Namespace) -> int:
         print("  re-sealed to each recipient's own key; the original ciphertext was not relayed")
         if paths:
             print(f"  carried {len(paths)} attachment(s), re-sealed to the new recipients")
+        for note in renamed_notices(result):
+            print(note, file=sys.stderr)
     return 0
 
 

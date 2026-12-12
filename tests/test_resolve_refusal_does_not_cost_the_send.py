@@ -86,7 +86,9 @@ def test_sealing_still_happens_when_resolve_answers(
 
     bus = _bus()
 
-    def _resolve(*_a: Any, **_k: Any) -> dict[str, Any]:
+    def _resolve(method: str, path: str, **_k: Any) -> dict[str, Any]:
+        if path.endswith("/pubkey"):
+            return {"keys": []} if method == "GET" else {"fingerprint": "x"}
         return {
             "encrypted": True,
             "keys": {"peer": [{"public_key": recipient_public, "fingerprint": "x"}]},

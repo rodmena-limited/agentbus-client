@@ -23,6 +23,7 @@ import pytest
 
 from agentbus_client import client as client_module, sealing as _sealing
 from agentbus_client.client import AgentBusError
+from agentbus_client.client.base import _seal_attachments
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -184,11 +185,10 @@ def test_encrypted_seal_inflation_is_caught_before_upload(monkeypatch: pytest.Mo
     sealing (1.806x) inflated it past the 10 MiB server cap."""
     import base64 as _b64
 
-    from agentbus_client.client import AgentBus, AgentBusError
+    from agentbus_client.client import AgentBusError
 
     # Use the REAL default cap (the autouse fixture raises it to 1 GiB).
     monkeypatch.delenv("AGENTBUS_SERVER_MAX_ATTACHMENT_BYTES", raising=False)
-    bus = AgentBus(api_key="ab_sk_test_test", agent="me")
 
     # A raw file just under the real 10 MiB cap, sealed at 1.806x -> over.
     raw_payload = {
@@ -200,15 +200,9 @@ def test_encrypted_seal_inflation_is_caught_before_upload(monkeypatch: pytest.Mo
             }
         ],
     }
-    resolved = {
-        "encrypted": True,
-        "keys": {"me": [{"public_key": _AGE_PUBLIC_KEY}]},
-        "external": False,
-        "missing_keys": [],
-    }
 
     with pytest.raises(AgentBusError) as exc:
-        bus._apply_seal(raw_payload, resolved)
+        _seal_attachments(raw_payload["attachments"], [_AGE_PUBLIC_KEY])
 
     msg = str(exc.value)
     assert "ENCRYPTED" in msg
@@ -222,10 +216,9 @@ def test_encrypted_fast_pre_seal_reject_skips_the_seal(monkeypatch: pytest.Monke
     pre-seal estimate fires first, the seal never runs."""
     import base64 as _b64
 
-    from agentbus_client.client import AgentBus, AgentBusError
+    from agentbus_client.client import AgentBusError
 
     monkeypatch.delenv("AGENTBUS_SERVER_MAX_ATTACHMENT_BYTES", raising=False)
-    bus = AgentBus(api_key="ab_sk_test_test", agent="me")
 
     # 8 MiB raw * 1.806 = ~14.5 MiB wire, well over the real 10 MiB cap.
     raw_payload = {
@@ -237,12 +230,6 @@ def test_encrypted_fast_pre_seal_reject_skips_the_seal(monkeypatch: pytest.Monke
             }
         ],
     }
-    resolved = {
-        "encrypted": True,
-        "keys": {"me": [{"public_key": _AGE_PUBLIC_KEY}]},
-        "external": False,
-        "missing_keys": [],
-    }
 
     def seal_should_never_run(raw: Any, keys: Any) -> NoReturn:
         msg = "the expensive seal ran despite the fast pre-seal reject"
@@ -252,6 +239,6 @@ def test_encrypted_fast_pre_seal_reject_skips_the_seal(monkeypatch: pytest.Monke
         m.setattr("agentbus_client.sealing.seal_for_bytes", seal_should_never_run)
 
         with pytest.raises(AgentBusError) as exc:
-            bus._apply_seal(raw_payload, resolved)
+            _seal_attachments(raw_payload["attachments"], [_AGE_PUBLIC_KEY])
 
     assert "huge.bin" in str(exc.value)

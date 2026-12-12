@@ -36,6 +36,7 @@ if TYPE_CHECKING:
     from .client import (
         AgentBus,
         AgentBusError,
+        AgentRenamed,
         AsyncAgentBus,
         AuthError,
         Delivery,
@@ -53,6 +54,7 @@ if TYPE_CHECKING:
 _LAZY = {
     "AgentBus",
     "AgentBusError",
+    "AgentRenamed",
     "AsyncAgentBus",
     "AuthError",
     "Delivery",
@@ -96,6 +98,7 @@ def __getattr__(name: str) -> Any:  # noqa: ANN401
 __all__ = [
     "AgentBus",
     "AgentBusError",
+    "AgentRenamed",
     "AsyncAgentBus",
     "AuthError",
     "Delivery",

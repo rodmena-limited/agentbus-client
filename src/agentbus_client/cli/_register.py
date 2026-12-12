@@ -175,12 +175,22 @@ def cmd_join(args: argparse.Namespace) -> int:
     print(f"  address:  {result.get('address')}")
     print(f"  key:      {key_path} (0600, bound to {agent} — cannot act as anything else)")
     print("  token:    spent; it cannot be used again")
+    keys_ok, key_lines = _publish_keys(base, agent)
+    for line in key_lines:
+        print(f"  {line}")
     print()
     print("  ** RESTART THIS SESSION NOW **")
     print("     The monitor picks up its identity when it starts, and this one started")
     print("     before you existed — so it is watching nothing. Until you restart, mail")
     print("     sent to you ARRIVES AND WAITS, and no session is woken by it.")
-    return 0
+    return 0 if keys_ok else 1
+
+
+def _publish_keys(base_url: str | None, agent: str) -> tuple[bool, list[str]]:
+    from agentbus_client.onboarding._agent_keys import publish_agent_keys
+
+    lines: list[str] = []
+    return publish_agent_keys(base_url, agent, lines), lines
 
 
 def _print_persona_outcome(result: dict[str, Any], requested: str | None) -> None:
@@ -426,10 +436,14 @@ def cmd_register(args: argparse.Namespace) -> int:
     # matter how correct everything else was.
     key_note = _bound_key_note(args, agent_name)
     wired_note = _project_wiring_note(args, agent_name)
+    keys_ok, key_lines = (
+        (True, []) if "NO KEY" in key_note else _publish_keys(args.base_url, agent_name)
+    )
 
     if args.json:
         result["wired"] = wired_note
         result["key"] = key_note
+        result["published_keys"] = {"ok": keys_ok, "report": key_lines}
         _print(result, as_json=True)
     else:
         agent = result["agent"]
@@ -437,10 +451,16 @@ def cmd_register(args: argparse.Namespace) -> int:
         print(f"  address:  {result['address']}")
         print(f"  rooms:    {', '.join(result['rooms']) or '(none)'}")
         print(key_note)
+        for line in key_lines:
+            print(f"  {line}")
         print(wired_note)
         _print_persona_outcome(result, getattr(args, "persona", None))
+        from agentbus_client.onboarding._role_note import role_ignored_lines
+
+        for line in role_ignored_lines(result):
+            print(f"\n  {line}")
         _print_readiness(key_note, wired_note)
-    return 0
+    return 0 if keys_ok else 1
 
 
 def cmd_qr(args: argparse.Namespace) -> int:

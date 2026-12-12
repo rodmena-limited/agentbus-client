@@ -108,7 +108,8 @@ def test_the_client_signs_with_the_acting_agents_key() -> None:
     and that is exactly how the sealing fix could have been half-made.
     """
     src = inspect.getsource(_Base._sign_if_possible)
-    assert "load_signing_key(agent or self.agent)" in src, (
+    assert "acting = agent or self.agent" in src
+    assert "load_signing_key(acting)" in src, (
         "the signer no longer passes an agent, so every agent on this machine "
         "signs with the same key again"
     )

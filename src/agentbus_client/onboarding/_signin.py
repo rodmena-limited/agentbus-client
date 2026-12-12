@@ -91,6 +91,17 @@ def _ensure_sealing_key(bus: AgentBus, ui: ModuleType) -> bool:
     ui.ok("encrypted workspace — sealing key ready")
     ui.item("fingerprint", str(registered.get("fingerprint")))
     ui.item("private key", f"{sealing.key_path(bus.agent)}  (0600, never leaves this machine)")
+    return _ensure_signing_key(bus, bus.agent, ui)
+
+
+def _ensure_signing_key(bus: AgentBus, agent: str, ui: ModuleType) -> bool:
+    from ._agent_keys import publish_signing_key
+
+    signed, line = publish_signing_key(bus, agent)
+    if not signed:
+        ui.fail(line)
+        return False
+    ui.ok(line)
     return True
 
 
@@ -141,6 +152,7 @@ def cmd_signin(args: argparse.Namespace) -> int:
 
     ui.ok(f"key VERIFIED against {bus.base_url}")
     ui.item("workspace", f"{workspace.get('slug')} ({workspace.get('id')})")
+    bus.agent = bound[0] if len(bound) == 1 else None
     sealing_ready = _ensure_sealing_key(bus, ui)
     ui.item("scope", f"{scope}  (scopes are cumulative — every scope may read)")
     ui.item("bound to", ", ".join(bound) if bound else "(unbound — operator credential)")

@@ -68,7 +68,7 @@ def _setup_omo(args: argparse.Namespace) -> int:
     root = _git_root_or_none() or Path.cwd()
     _warn_shared_identity(root, name, report)
     extension_ok = install_extension(report)
-    _publish_sealing_key(base_url, name, report)
+    keys_ok = _publish_sealing_key(base_url, name, report)
     _install_skill(base_url, report)
     report.append(
         "watcher: one per identity. While an omo session holds "
@@ -84,4 +84,4 @@ def _setup_omo(args: argparse.Namespace) -> int:
     _say("Verify it with:")
     _say("  omo                     # the footer shows 'bus: <agent>' once the stream is up")
     _say(f"  agentbus watch-status --agent {name}")
-    return 0 if extension_ok else 1
+    return 0 if extension_ok and keys_ok else 1

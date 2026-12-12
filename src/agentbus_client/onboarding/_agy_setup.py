@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING
 
 from agentbus_client.client import AgentBus
 
+from ._agent_keys import publish_agent_keys
 from ._agy_plugin import (
     PLUGIN_VERSION,
     PLUGIN_VERSION_FILENAME,
@@ -59,7 +60,6 @@ from ._paths import (
     agy_plugin_dir,
 )
 from ._provision import _provision_project_agent
-from ._signin import _sealing_publish_with_retry
 
 if TYPE_CHECKING:
     import argparse
@@ -205,41 +205,8 @@ def _merge_hooks(plugin_dir: Path, hook_bin: str, report: list[str]) -> None:
     report.append(f"hooks: catch-up + wake ({state})")
 
 
-def _publish_sealing_key(base_url: str, name: str, report: list[str]) -> None:
-    # 8. THE SEALING KEY (#189). Omitted from the first version of this module,
-    #    and the field caught it within minutes: on an encrypted workspace an
-    #    agent with no published pubkey CANNOT BE WRITTEN TO AT ALL. The sender
-    #    gets "cannot seal: these recipients have published no public key" — so
-    #    the agent registers fine, reports success, and is unreachable. That is
-    #    the addressable-but-deaf failure this whole harness exists to avoid,
-    #    arriving through the one step that was not copied from the Claude lane.
-    try:
-        bus = AgentBus(base_url=base_url, agent=name)
-        if bus._request("GET", "/v1/workspace/pubkeys").get("encrypted"):
-            from agentbus_client import sealing as _sealing
-
-            _private, public = _sealing.ensure_keypair(name)
-            del _private
-            registered = _sealing_publish_with_retry(bus, name, public)
-            if registered is not None:
-                report.append(
-                    f"sealing key: {_sealing.key_path(name)} (0600) "
-                    f"registered as {registered.get('fingerprint')}"
-                )
-            else:
-                report.append(
-                    f"sealing key: !!! PUBLISH FAILED after retries — agent '{name}' is "
-                    f"REGISTERED but has NO published pubkey. On this encrypted workspace "
-                    f"peers CANNOT seal to '{name}', so it can send but never receive. "
-                    f"Recover with:  agentbus keys rotate"
-                )
-        else:
-            report.append("sealing key: not needed (workspace is not encrypted)")
-    except Exception as exc:  # noqa: BLE001
-        report.append(
-            f"sealing key: !!! NOT REGISTERED ({type(exc).__name__}) — on an encrypted "
-            f"workspace peers cannot seal to '{name}'. Recover with: agentbus keys rotate"
-        )
+def _publish_sealing_key(base_url: str, name: str, report: list[str]) -> bool:
+    return publish_agent_keys(base_url, name, report, AgentBus)
 
 
 def _audit_inherited_credential(base_url: str, report: list[str]) -> None:
@@ -330,7 +297,7 @@ def _setup_agy(args: argparse.Namespace) -> int:
         f'      agy mcp add --header "Authorization: Bearer $(grep -h AGENTBUS_API_KEY '
         f'~/.config/agentbus/keys/{name}.env | cut -d= -f2)" agentbus {base_url}/mcp/'
     )
-    _publish_sealing_key(base_url, name, report)
+    keys_ok = _publish_sealing_key(base_url, name, report)
 
     report.append(_skill_note(base_url))
     report.append(
@@ -348,7 +315,7 @@ def _setup_agy(args: argparse.Namespace) -> int:
     _say('  agy -p "/hooks"     # our two hooks should be listed')
     _say("  (no `/mcp` check — this setup deliberately configures no MCP server;")
     _say("   the line above in the report tells you how to add one if you want it.)")
-    return 0
+    return 0 if keys_ok else 1
 
 
 def teardown_agy_machine(removed: list[str]) -> None:

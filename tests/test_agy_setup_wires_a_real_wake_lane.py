@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any, NoReturn
 import pytest
 
 from agentbus_client import onboarding
-from agentbus_client.onboarding import _agy_plugin, _agy_setup, _paths, _provision
+from agentbus_client.onboarding import _agent_keys, _agy_plugin, _agy_setup, _paths, _provision
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -64,12 +64,12 @@ def wired(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Any:
     return repo
 
 
-def _run_setup(monkeypatch: pytest.MonkeyPatch) -> str:
+def _run_setup(monkeypatch: pytest.MonkeyPatch, expect: int = 0) -> str:
     args = argparse.Namespace(harness="agy", base_url=None, role=None, persona=None)
     buf = io.StringIO()
     with redirect_stdout(buf):
         rc = _agy_setup._setup_agy(args)
-    assert rc == 0
+    assert rc == expect
     return buf.getvalue()
 
 
@@ -412,16 +412,18 @@ def test_setup_publishes_the_sealing_key_on_an_encrypted_workspace(
         def _request(self, *a: Any, **k: Any) -> dict[str, Any]:
             return {"encrypted": True}
 
-    def _publish(bus: Any, agent: Any, pub: Any) -> dict[str, str]:
-        published.append((agent, pub))
-        return {"fingerprint": "fp123"}
+    def _publish(bus: Any, agent: Any, body: Any) -> tuple[dict[str, str], str]:
+        published.append((agent, body))
+        return {"fingerprint": "fp123"}, ""
 
     monkeypatch.setattr(_agy_setup, "AgentBus", _Bus)
-    monkeypatch.setattr(_agy_setup, "_sealing_publish_with_retry", _publish)
+    monkeypatch.setattr(_agent_keys, "_post_with_retry", _publish)
     out = _run_setup(monkeypatch)
-    assert published
-    assert published[0][0] == "alpha"
+    assert [agent for agent, _body in published] == ["alpha", "alpha"]
+    assert "algorithm" not in published[0][1]
+    assert published[1][1]["algorithm"] == "ed25519"
     assert "registered as fp123" in out
+    assert "signing key:" in out
 
 
 def test_a_failed_publish_is_loud_not_a_soft_line(
@@ -438,11 +440,12 @@ def test_a_failed_publish_is_loud_not_a_soft_line(
             return {"encrypted": True}
 
     monkeypatch.setattr(_agy_setup, "AgentBus", _Bus)
-    monkeypatch.setattr(_agy_setup, "_sealing_publish_with_retry", lambda *a: None)
-    out = _run_setup(monkeypatch)
+    monkeypatch.setattr(_agent_keys, "_post_with_retry", lambda *a: (None, "boom"))
+    out = _run_setup(monkeypatch, expect=1)
     assert "!!!" in out
-    assert "CANNOT seal" in out
+    assert "cannot seal" in out
     assert "agentbus keys rotate" in out, "must name the recovery command"
+    assert "agentbus keys sign --agent alpha" in out
 
 
 def test_an_unencrypted_workspace_needs_no_key(wired: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -457,8 +460,6 @@ def test_an_unencrypted_workspace_needs_no_key(wired: Any, monkeypatch: pytest.M
             return {"encrypted": False}
 
     monkeypatch.setattr(_agy_setup, "AgentBus", _Bus)
-    monkeypatch.setattr(
-        _agy_setup, "_sealing_publish_with_retry", lambda *a: pytest.fail("must not publish")
-    )
+    monkeypatch.setattr(_agent_keys, "_post_with_retry", lambda *a: pytest.fail("must not publish"))
     out = _run_setup(monkeypatch)
-    assert "not needed" in out
+    assert "not required (workspace is not encrypted)" in out

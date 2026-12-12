@@ -6,6 +6,7 @@ import json
 import sys
 from typing import TYPE_CHECKING
 
+from agentbus_client._renamed import renamed_notices
 from agentbus_client.client import AgentBusError, EmptyBodyError, SelfReplyError
 
 from . import _common
@@ -208,6 +209,8 @@ def cmd_send(args: argparse.Namespace) -> int:
                 summary += f" ({len(copied)} cc: {', '.join(copied)})"
             print(f"sent {result['id']} as {acting} to {summary}")
             print(f"  thread: {result['thread_id']}")
+        for line in renamed_notices(result):
+            print(line, file=sys.stderr)
     return 0
 
 
@@ -308,4 +311,6 @@ def cmd_reply(args: argparse.Namespace) -> int:
         if result.get("skipped_retired"):
             line += f"  [skipped, retired: {', '.join(result['skipped_retired'])}]"
         print(line)
+        for note in renamed_notices(result):
+            print(note, file=sys.stderr)
     return 0

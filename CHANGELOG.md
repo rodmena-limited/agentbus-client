@@ -12,6 +12,26 @@ accurate.
 
 ## [Unreleased]
 
+## [0.9.112] — 2026-12-12
+
+On an encrypted workspace the client no longer sends a message without a signature that recipients can check against a published key. Setup publishes the signing key, and `keys list` and `whoami` show whether this machine's key is the published one (#111). A new `agentbus rename` gives an agent a new name and moves its key files with it (#112).
+
+### Changed
+- On an encrypted workspace, `send`, `reply`, `forward` and `draft send` in the CLI, the sync client and the async client sign every message. Before signing, the client makes one GET to check that this machine's signing key for the agent is published. It trusts that answer for 300 seconds within one process. If the key is not published, the client publishes it. If it cannot publish the key or cannot sign, it refuses the send with code `signing_unavailable` and posts nothing. In 0.9.111 a send from a machine without a signing key went out unsigned without a warning. Workspaces that are not encrypted keep signing optional, as before (#111).
+- On an encrypted workspace, a message with attachments is refused with code `signed_attachments_unsupported` before anything is sealed or posted. The server rejects a signature beside attachments, and the client may not send unsigned mail there. We have asked the server team for a signature format that covers attachments (#111).
+- On an encrypted workspace, `agentbus setup` (claude, opencode, agy, omo), `agentbus register`, `agentbus join` and `agentbus signin` with an agent-bound key publish the agent's signing key beside its sealing key, trying up to 3 times. Both keys are published with the agent's own bound key from `keys/<name>.env`, never with the operator key, and `signin` with an unbound key publishes nothing even when `AGENTBUS_AGENT` is set. If either key fails to publish, the command exits 1 and names `agentbus keys rotate` or `agentbus keys sign --agent <name>`. Until now setup exited 0 after a failed sealing-key publish, and nothing published a signing key except `agentbus keys sign` (#111).
+
+### Added
+- `agentbus rename <new> [--agent <old>]` renames an agent on the server and then moves its local files to the new name: the bound key file (with its `AGENTBUS_AGENT` line rewritten), the sealing key, the signing key, superseded sealing keys, `.agentbus/agent`, `env.AGENTBUS_AGENT` in `.claude/settings.local.json` and the signin default. Each file is written to a temporary path and renamed into place. If a file already exists under the new name with a different key, the command stops before the server is asked. `name_taken`, `name_history_full` and a 422 exit 1 and change nothing. Running it again after a partial failure finishes the local moves. It stops watchers running as the old name by PID and asks you to restart the session. Mail sealed before the rename still opens, and signatures made before it still verify. Without `--agent`, it refuses with exit 2 when the agent it resolved is not the one this checkout declares (#112).
+- `agentbus keys list` marks this machine's signing key with `<- THIS MACHINE` and warns when it is not among the published keys. The JSON output has a new `this_machine_signing` field. `this_machine` is still the sealing fingerprint (#111).
+- `agentbus whoami` prints `signing: <fingerprint> (this machine, published)`, and warns when this machine holds no signing key for the agent on an encrypted workspace or holds one that is not published. `whoami --json` has a new `signing_key` object with `this_machine`, `published`, `state` and `required` (#111).
+
+- When a register matches an existing agent and keeps its stored role, `setup` and `register` print the role you asked for, the role that was kept, and `agentbus rename <new-name>`. The advice to create a git worktree is gone (#112).
+- A request made under an agent's old name now raises `AgentRenamed` (409 `agent_renamed`). The CLI prints the old and new names and `agentbus rename <new> --agent <old>`, then exits 8. `agentbus watch` stops with exit 8 and no longer retries. The gate and the hook warnings name the rename and no longer report a bus outage. `send`, `reply` and `forward` print one line when the server says an old name was used (#112).
+
+### Fixed
+- `agentbus setup opencode` now publishes the sealing key on an encrypted workspace. Because it published none, peers could not write to an agent that had been set up for opencode (#111).
+
 ## [0.9.111] — 2026-11-23
 
 `watch-check`, `watch-status` and `watch-stop` now see a foreground `agentbus watch` started without `--agent`, and no longer delete its pidfile (#106). `watch-check` stops reporting a plain watcher as a session monitor when the agent's name ends in a uuid (#107). `setup omo` leaves a locally changed `package.json` alone (#108). `watch-stop` removes the right pidfile (#109). A payload the server withheld is now named in `show`, `thread` and the signature line (#110).

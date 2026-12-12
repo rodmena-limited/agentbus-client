@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import click
 
-from . import _identity_cmd, _register
+from . import _identity_cmd, _register, _rename
 from ._app import argument, verb
 
 
@@ -110,3 +110,16 @@ def cmd_device_id_cli() -> None: ...
 @verb("qr", _register.cmd_qr, help="print a scannable QR of this agent's address")
 @click.option("--agent", "agent", help="acting agent (may also precede the subcommand)")
 def cmd_qr_cli() -> None: ...
+
+
+@verb(
+    "rename",
+    _rename.cmd_rename,
+    help=(
+        "rename this agent on the server and move its local keys and wiring to the new"
+        " name (address, inbox and history stay)"
+    ),
+    common=True,
+)
+@argument("new_name", help="the new agent name")
+def cmd_rename_cli() -> None: ...

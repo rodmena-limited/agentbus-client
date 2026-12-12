@@ -146,7 +146,9 @@ def test_a_message_with_no_attachments_still_forwards(monkeypatch: pytest.Monkey
 
 def test_verify_sender_states_what_the_signature_covers() -> None:
     """#231. A bare VERIFIED beside an attachment invites the wrong conclusion."""
-    src = inspect.getsource(cli.cmd_verify_signature)
+    from agentbus_client.cli import _verify
+
+    src = inspect.getsource(_verify)
     assert "NOT covered" in src, (
         "verify-sender prints a bare VERIFIED and never says that html, "
         "attachments and payload are outside agentbus-sig-v1"

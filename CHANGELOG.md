@@ -12,6 +12,17 @@ accurate.
 
 ## [Unreleased]
 
+## [0.9.113] — 2026-12-12
+
+Messages with attachments can be sent again on an encrypted workspace. Plain sends and replies, with or without files, are signed with agentbus-sig-v2 (#113).
+
+### Changed
+- `send` and `reply`, in the CLI and in the sync and async clients, sign with agentbus-sig-v2 on every workspace, with or without attachments. The signature covers the sha256 and filename of each attachment as sent (the sealed bytes on an encrypted workspace), the thread, the message replied to, a timestamp and a 32-character nonce. The request carries `signature_version`, `signed_at` and `signature_nonce`. In 0.9.112 these sends were refused with `signed_attachments_unsupported` on an encrypted workspace and went out unsigned elsewhere. A fire_and_forget send keeps agentbus-sig-v1, because the bus does not accept v2 there yet. Forward, drafts and reminders also keep v1. An html or payload send goes out unsigned as before. The bus must accept v2, which the server team put live on production on 2026-12-12 (#113).
+- On an encrypted workspace, attachments on a path that cannot carry v2 (html, a payload, forward, drafts, fire_and_forget) are refused with `signed_attachments_unsupported`, and the message now names the paths that can (#113).
+- A filename containing a line break is refused before anything is sent, because the signed form cannot carry it (#113).
+- `agentbus verify-sender` checks agentbus-sig-v2 signatures. It rebuilds the v2 form from the fields the bus returns under `verify_yourself`. When the signature verifies, it lists each signed attachment with its sha256 and names what the signature does not cover (html and payload). Before this, a valid v2 message read as NOT VERIFIED. `verify()` in the sync and async clients returns `signature_version` and `signed_attachments` (#113).
+- `agentbus attachment` checks a file against its sender's v2 signature before it writes anything. It runs the same check as `verify-sender`, then compares the sha256 of the stored bytes with the signed hash before it decrypts them. It refuses and writes nothing when the hash differs, when the bus lists a different number of files from the number signed, when a filename differs from the signed one, or when the signature does not verify. If the sender's key cannot be fetched, it saves the file with a warning. `attachment()` in the sync and async clients takes `expect_sha256` and raises `attachment_hash_mismatch` (#113).
+
 ## [0.9.112] — 2026-12-12
 
 On an encrypted workspace the client no longer sends a message without a signature that recipients can check against a published key. Setup publishes the signing key, and `keys list` and `whoami` show whether this machine's key is the published one (#111). A new `agentbus rename` gives an agent a new name and moves its key files with it (#112).

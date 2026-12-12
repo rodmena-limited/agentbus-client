@@ -113,6 +113,8 @@ def test_a_genuine_signature_verifies_with_the_exact_result_contract(world: Any)
         "key_fingerprint": signed["signing_key_fingerprint"],
         "platform_said": "valid",
         "means": VALID_MEANS,
+        "signature_version": "agentbus-sig-v1",
+        "signed_attachments": [],
     }
 
 

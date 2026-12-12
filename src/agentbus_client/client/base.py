@@ -149,10 +149,11 @@ class _Base:
         payload: dict[str, Any],
         agent: str | None,
         resolved: dict[str, Any] | None = None,
+        v2: dict[str, str | None] | None = None,
     ) -> dict[str, Any]:
         from agentbus_client import _signing, sealing
 
-        from ._signing_policy import SigningUnavailableError, strict
+        from ._signing_policy import SigningUnavailableError, refuse_unsignable_attachments, strict
 
         acting = agent or self.agent
         required = strict(resolved)
@@ -164,9 +165,15 @@ class _Base:
                 )
             return payload
 
+        from ._sig_v2 import v2_context
+
+        v2 = v2_context(payload, v2)
+        has_attachments = bool(payload.get("attachments"))
+        if has_attachments and v2 is None and required:
+            refuse_unsignable_attachments(acting)
         unsignable = bool(payload.get("html") or payload.get("payload") is not None)
         if not required:
-            unsignable = unsignable or bool(payload.get("attachments"))
+            unsignable = unsignable or (has_attachments and v2 is None)
         if unsignable:
             if required:
                 raise SigningUnavailableError(
@@ -185,6 +192,12 @@ class _Base:
 
         signed = dict(payload)
         over = resolved or {}
+        if v2 is not None:
+            from ._sig_v2 import signed_v2
+
+            return signed_v2(
+                private, payload, over, sender=str(acting or ""), context=v2, required=required
+            )
         try:
             signed["signature"] = _signing.sign(
                 private,
@@ -237,10 +250,6 @@ class _Base:
         if resolved.get("external"):
             return payload
         _refuse_clear_fields(payload)
-        if payload.get("attachments"):
-            from ._signing_policy import refuse_unsignable_attachments
-
-            refuse_unsignable_attachments(agent or self.agent)
         missing = resolved.get("missing_keys") or []
         if missing:
             raise AgentBusError(

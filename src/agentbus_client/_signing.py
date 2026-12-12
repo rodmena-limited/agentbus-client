@@ -171,6 +171,43 @@ def canonical_bytes(  # noqa: PLR0913
     return ("\n".join(lines) + "\n").encode()
 
 
+SIGNATURE_VERSION_V2 = "agentbus-sig-v2"
+
+
+def canonical_bytes_v2(  # noqa: PLR0913
+    *,
+    sender: str,
+    to: list[str],
+    cc: list[str] | None,
+    subject: str | None,
+    priority: str,
+    thread: str | None,
+    in_reply_to: str | None,
+    body_sha256: str,
+    attachments: list[tuple[str, str]],
+    created: int,
+    nonce: str,
+) -> bytes:
+    lines = [
+        SIGNATURE_VERSION_V2,
+        f"from: {sender}",
+        f"to: {','.join(sorted(to))}",
+        f"cc: {','.join(sorted(cc or []))}",
+        f"subject: {subject or ''}",
+        f"priority: {priority}",
+        f"thread: {thread or ''}",
+        f"in-reply-to: {in_reply_to or ''}",
+        f"body-sha256: {body_sha256}",
+        f"attachments: {len(attachments)}",
+    ]
+    lines.extend(
+        f"attachment: {index} {digest} {filename}"
+        for index, (digest, filename) in enumerate(attachments)
+    )
+    lines.extend([f"created: {created}", f"nonce: {nonce}"])
+    return ("\n".join(lines) + "\n").encode()
+
+
 def sign(private_key: str, payload: bytes) -> str:
     raw = _decode(private_key, PRIVATE_PREFIX)
     signature = Ed25519PrivateKey.from_private_bytes(raw).sign(payload)

@@ -115,14 +115,16 @@ class SyncVerifyMixin(_MixinBase):
                 ),
                 "platform_said": block.get("state"),
             }
-        payload = _signing.canonical_bytes(
-            sender=sender,
-            to=list(signed_for.get("to") or []),
-            cc=list(signed_for.get("cc") or []),
-            subject=message.get("subject"),
-            priority=message.get("priority") or "normal",
-            body_sha256=message.get("body_sha256"),
+        from ._verify_canonical import (
+            canonical_for,
+            missing_v2_fields,
+            signature_version,
+            signed_attachments,
         )
+
+        payload = canonical_for(message, block, sender, signed_for)
+        if payload is None:
+            return missing_v2_fields(block)
         try:
             _signing.verify(match["public_key"], payload, block.get("signature"))
         except _signing.BadSignatureError as exc:
@@ -139,6 +141,8 @@ class SyncVerifyMixin(_MixinBase):
             "key_fingerprint": fingerprint,
             "platform_said": block.get("state"),
             "means": "checked on THIS machine against the key you fetched",
+            "signature_version": signature_version(block),
+            "signed_attachments": signed_attachments(block),
         }
 
     def get_claim(self, message_id: str, agent: str | None = None) -> dict[str, Any]:
@@ -177,7 +181,14 @@ class SyncVerifyMixin(_MixinBase):
         )
         return data if isinstance(data, dict) else {"verdict_id": "", "result": result}
 
-    def attachment(self, delivery_id: str, index: int = 0, *, agent: str | None = None) -> bytes:
+    def attachment(
+        self,
+        delivery_id: str,
+        index: int = 0,
+        *,
+        agent: str | None = None,
+        expect_sha256: str | None = None,
+    ) -> bytes:
         """The RAW BYTES of one attachment on a delivery (#124).
 
         `send(attachments=[...])` has always existed; nothing could read one back.
@@ -241,6 +252,10 @@ class SyncVerifyMixin(_MixinBase):
         except httpx.HTTPError as exc:
             raise TransportError(str(exc)) from exc
 
+        if expect_sha256 is not None:
+            from ._verify_canonical import check_stored_hash
+
+            check_stored_hash(content, expect_sha256, delivery_id, index)
         # UNSEAL ON THE WAY OUT, like read() does for bodies. A caller that
         # received age armor where it expected a PNG would reasonably conclude
         # the file was corrupt — and "remember to decrypt attachments too" is

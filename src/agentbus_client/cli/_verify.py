@@ -193,8 +193,7 @@ def cmd_verify_signature(args: argparse.Namespace) -> int:
         # This is the whole lesson of #220 pointed the other way: there, the
         # tool claimed a FAILURE it had not earned; here it claims COVERAGE it
         # has not earned. Both are a verifier saying more than it checked.
-        print("  covers: sender, recipients, subject, priority, body")
-        print("  NOT covered: html, attachments, payload (agentbus-sig-v1)")
+        _print_coverage(result)
         if result.get("platform_said") != "valid":
             # A DISAGREEMENT IS THE INTERESTING CASE and must never be averaged
             # away: it means the platform and you hold different keys, or one of
@@ -223,3 +222,26 @@ def cmd_verify_signature(args: argparse.Namespace) -> int:
     print(f"  the platform said: {result.get('platform_said')}")
     print("  the bytes do not match the key: treat this as a real mismatch")
     return code
+
+
+def _print_coverage(result: dict[str, Any]) -> None:
+    if result.get("signature_version") != "agentbus-sig-v2":
+        print("  covers: sender, recipients, subject, priority, body")
+        print("  NOT covered: html, attachments, payload (agentbus-sig-v1)")
+        return
+    files = result.get("signed_attachments") or []
+    print(
+        "  covers: sender, recipients, subject, priority, thread, reply-to, body, "
+        f"{len(files)} attachment(s), time and nonce (agentbus-sig-v2)"
+    )
+    for item in files:
+        print(
+            f"    attachment {item.get('index')}: {item.get('filename')}  "
+            f"sha256 {item.get('sha256')}"
+        )
+    if files:
+        print(
+            "  the hashes are of the stored bytes, which are sealed on an encrypted "
+            "workspace. `agentbus attachment` checks them before it decrypts and refuses a mismatch"
+        )
+    print("  NOT covered: html, payload")

@@ -43,7 +43,7 @@ class _MultiBus:
     def read(self, _delivery_id: Any, *, raw: bool = False) -> dict[str, Any]:
         return {"attachments": self._metas}
 
-    def attachment(self, delivery_id: str, index: Any) -> Any:
+    def attachment(self, delivery_id: str, index: Any, **_k: Any) -> Any:
         self.calls.append((delivery_id, index))
         return self._datas[index]
 

@@ -148,14 +148,16 @@ class AsyncMiscMixin(_MixinBase):
                 ),
                 "platform_said": block.get("state"),
             }
-        payload = _signing.canonical_bytes(
-            sender=sender,
-            to=list(signed_for.get("to") or []),
-            cc=list(signed_for.get("cc") or []),
-            subject=message.get("subject"),
-            priority=message.get("priority") or "normal",
-            body_sha256=message.get("body_sha256"),
+        from ._verify_canonical import (
+            canonical_for,
+            missing_v2_fields,
+            signature_version,
+            signed_attachments,
         )
+
+        payload = canonical_for(message, block, sender, signed_for)
+        if payload is None:
+            return missing_v2_fields(block)
         try:
             _signing.verify(match["public_key"], payload, block.get("signature"))
         except _signing.BadSignatureError as exc:
@@ -170,6 +172,8 @@ class AsyncMiscMixin(_MixinBase):
             "verdict": "valid",
             "reason": "signature verifies against the sender's published key",
             "platform_said": block.get("state"),
+            "signature_version": signature_version(block),
+            "signed_attachments": signed_attachments(block),
         }
 
     async def get_claim(self, message_id: str, agent: str | None = None) -> dict[str, Any]:
@@ -429,7 +433,12 @@ class AsyncMiscMixin(_MixinBase):
         return result
 
     async def attachment(
-        self, delivery_id: str, index: int = 0, *, agent: str | None = None
+        self,
+        delivery_id: str,
+        index: int = 0,
+        *,
+        agent: str | None = None,
+        expect_sha256: str | None = None,
     ) -> bytes:
         """The RAW BYTES of one attachment on a delivery — async twin of AgentBus.attachment.
 
@@ -468,6 +477,10 @@ class AsyncMiscMixin(_MixinBase):
         except httpx.HTTPError as exc:
             raise TransportError(str(exc)) from exc
 
+        if expect_sha256 is not None:
+            from ._verify_canonical import check_stored_hash
+
+            check_stored_hash(content, expect_sha256, delivery_id, index)
         if content[:64].lstrip().startswith(b"-----BEGIN AGE ENCRYPTED FILE-----"):
             if not sealing.load_private_keys(agent or self.agent):
                 msg = "this attachment is sealed and this machine holds no sealing key"

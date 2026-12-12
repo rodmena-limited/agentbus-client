@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 from agentbus_client.client import AgentBusError, NotFoundError
 
 from . import _common, _sigline
+from ._attachment_check import checked_note, signed_hashes
 from ._common import _print
 from ._payload import withheld_payload
 from ._threads import _render_thread
@@ -148,7 +149,12 @@ def _refuse_existing_targets(args: argparse.Namespace, targets: list[Path]) -> b
     return False
 
 
-def _save_all(args: argparse.Namespace, bus: AgentBus, attachments: list[dict[str, Any]]) -> int:
+def _save_all(
+    args: argparse.Namespace,
+    bus: AgentBus,
+    attachments: list[dict[str, Any]],
+    expected: dict[int, str],
+) -> int:
     if _refuse_all_output(args):
         return 2
     # First pass: check every target for pre-existing files, so we refuse
@@ -166,14 +172,21 @@ def _save_all(args: argparse.Namespace, bus: AgentBus, attachments: list[dict[st
         return 1
     # Second pass: actual fetch + write, in order.
     for i, _item in enumerate(attachments):
-        data = bus.attachment(args.delivery_id, i)
+        data = bus.attachment(args.delivery_id, i, expect_sha256=expected.get(i))
         targets[i].write_bytes(data)
         print(f"wrote {targets[i]} ({targets[i].stat().st_size} bytes)")
+        if note := checked_note(expected, i):
+            print(note)
     print(f"— {len(attachments)} attachment(s) written")
     return 0
 
 
-def _save_one(args: argparse.Namespace, bus: AgentBus, attachments: list[dict[str, Any]]) -> int:
+def _save_one(
+    args: argparse.Namespace,
+    bus: AgentBus,
+    attachments: list[dict[str, Any]],
+    expected: dict[int, str],
+) -> int:
     if args.index >= len(attachments):
         print(
             f"delivery {args.delivery_id} has {len(attachments)} attachment(s); "
@@ -185,7 +198,9 @@ def _save_one(args: argparse.Namespace, bus: AgentBus, attachments: list[dict[st
         return 1
 
     meta = attachments[args.index]
-    data = bus.attachment(args.delivery_id, args.index)
+    data = bus.attachment(args.delivery_id, args.index, expect_sha256=expected.get(args.index))
+    if note := checked_note(expected, args.index):
+        print(note, file=sys.stderr)
 
     if args.output == "-":
         sys.stdout.buffer.write(data)
@@ -236,9 +251,10 @@ def cmd_attachment(args: argparse.Namespace) -> int:
     # a single -o path or a single index makes no sense). Argparse enforces the
     # -i/-o mutual-exclusion via a group below; the check here catches -o
     # (which is not in the group so --all can still write to CWD).
+    expected = signed_hashes(bus, args.delivery_id, delivery)
     if args.all:
-        return _save_all(args, bus, attachments)
-    return _save_one(args, bus, attachments)
+        return _save_all(args, bus, attachments, expected)
+    return _save_one(args, bus, attachments, expected)
 
 
 def _show_by_thread_id(args: argparse.Namespace, bus: AgentBus, not_found: NotFoundError) -> int:

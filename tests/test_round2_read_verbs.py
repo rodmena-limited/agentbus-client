@@ -245,7 +245,10 @@ def test_attachment_passes_id_and_index(
     bus = _Bus(attachments=[{"filename": "a.txt"}, {"filename": "b.bin"}, {"filename": "c.png"}])
     given = _install(monkeypatch, bus)
     assert cli.main(["attachment", "01DEL", "-i", "2"]) == 0
-    assert bus.calls == [("read", ("01DEL",), {}), ("attachment", ("01DEL", 2), {})]
+    assert bus.calls == [
+        ("read", ("01DEL",), {}),
+        ("attachment", ("01DEL", 2), {"expect_sha256": None}),
+    ]
     assert (tmp_path / "c.png").read_bytes() == PAYLOAD
     assert capsys.readouterr().out == f"wrote c.png ({len(PAYLOAD)} bytes)\n"
     assert given[0].command == "attachment"
@@ -261,7 +264,10 @@ def test_attachment_dash_writes_raw_bytes_to_stdout(
     assert cli.main(["attachment", "01DEL", "-i", "1", "-o", "-"]) == 0
     sys.stdout.flush()
     assert raw.getvalue() == PAYLOAD
-    assert bus.calls == [("read", ("01DEL",), {}), ("attachment", ("01DEL", 1), {})]
+    assert bus.calls == [
+        ("read", ("01DEL",), {}),
+        ("attachment", ("01DEL", 1), {"expect_sha256": None}),
+    ]
     assert sorted(p.name for p in tmp_path.iterdir()) == []
 
 
@@ -274,8 +280,8 @@ def test_attachment_all_passes_each_index(
     assert cli.main(["attachment", "01DEL", "--all"]) == 0
     assert bus.calls == [
         ("read", ("01DEL",), {}),
-        ("attachment", ("01DEL", 0), {}),
-        ("attachment", ("01DEL", 1), {}),
+        ("attachment", ("01DEL", 0), {"expect_sha256": None}),
+        ("attachment", ("01DEL", 1), {"expect_sha256": None}),
     ]
     assert sorted(p.name for p in tmp_path.iterdir()) == ["attachment-0", "evil.txt"]
     assert capsys.readouterr().out.splitlines() == [

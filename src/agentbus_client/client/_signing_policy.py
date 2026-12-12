@@ -29,10 +29,10 @@ class SigningUnavailableError(AgentBusError):
 def refuse_unsignable_attachments(agent: str | None) -> None:
     msg = (
         f"refusing to send as {agent}: this workspace is encrypted, every message must be "
-        "signed, and the bus does not yet accept a signature beside attachments "
-        "(agentbus-sig-v1 covers the text body only). Nothing was sent. Until the bus "
-        "accepts signed attachments, share the file another way and send its sha256 "
-        "in a signed text message."
+        "signed, and the bus accepts a signature beside attachments (agentbus-sig-v2) only "
+        "on a plain send or reply. Html, a payload, forward, drafts and fire_and_forget "
+        "cannot carry it yet. "
+        "Nothing was sent. Send the files with `agentbus send -a` or `agentbus reply -a`."
     )
     raise AgentBusError(msg, code="signed_attachments_unsupported")
 

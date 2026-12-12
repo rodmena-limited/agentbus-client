@@ -29,7 +29,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from agentbus_client.client import AgentBus, AgentBusError
+from agentbus_client._renamed import renamed_lines
+from agentbus_client.client import AgentBus, AgentBusError, AgentRenamed
 
 from ._identity import (
     _agent_key,
@@ -39,6 +40,7 @@ from ._identity import (
     _signed_in_bound_agent,
 )
 from ._paths import _config_dir, _device_hash, _git_remote_or_none, _keys_dir, _say, _write_private
+from ._role_note import note_unapplied_role
 
 if TYPE_CHECKING:
     import argparse
@@ -253,6 +255,10 @@ def _register(args: argparse.Namespace, bus: AgentBus, who: _Identity) -> dict[s
             ephemeral=True if who.ephemeral else None,
             persona=getattr(args, "persona", None),
         )
+    except AgentRenamed as exc:
+        for line in renamed_lines(exc.previous_name or str(name), exc.current_name):
+            _say(line)
+        return None
     except AgentBusError as exc:
         _say(f"registration failed: {exc}")
         # #109: NAME THE CREDENTIAL THAT FAILED. 'API key is unknown or
@@ -273,62 +279,6 @@ def _register(args: argparse.Namespace, bus: AgentBus, who: _Identity) -> dict[s
         if key_id:
             _say(f"  key id: {key_id}…  (revoke/inspect it in the dashboard Keys page)")
         return None
-
-
-def _note_unapplied_role(report: list[str], who: _Identity, registered: str, harness: str) -> None:
-    name, role = who.name, who.role
-    # YOUR ROLE WAS IGNORED, AND NOTHING USED TO SAY SO (#57).
-    #
-    # Role-based names are `<role>-<6 hex>`, where the hex comes from
-    # session_key = sha256(device_id : repo_fingerprint : path_hash). When that
-    # key already exists the server returns the agent that holds it — correctly,
-    # since "reopening a directory recomputes the SAME agent" is the whole point
-    # of derived identity. But the role you asked for is then silently discarded.
-    #
-    # An operator hit this on a real repo: retired the agent, deleted
-    # `.agentbus/agent` AND `settings.local.json`, re-ran `setup --role datashard`
-    # — and `auditor-be8047` came back with no explanation. Their conclusion was
-    # that retire does not work. It works; the identity is simply not renameable,
-    # and retiring does not free the session_key because re-registering
-    # un-retires the same row.
-    #
-    # The refusal branch below only ever fired for an explicit `--name`, so this
-    # path said nothing at all. It is a note rather than a refusal: the agent
-    # returned IS this checkout's identity and wiring it is correct.
-    # A LOCALLY DECLARED NAME SILENTLY BEATS --role, AND NOTHING SAID SO.
-    #
-    # The operator's loop, run six times:
-    #     agentbus retire auditor-be8047      -> "retired"
-    #     agentbus setup claude --role datashard
-    #     agentbus whoami                     -> auditor-be8047 again
-    #
-    # `retire` marks the server row retired but leaves `.agentbus/agent` and
-    # `settings.local.json` pointing at it. Setup then resolves that NAME, and a
-    # name outranks a role — so it re-registers the retired agent, which
-    # UN-RETIRES it, and `--role datashard` never had a chance to apply. Every
-    # step reported success. Nothing in the output connected them.
-    if role and name and not name.startswith(f"{role}-"):
-        report.append(
-            f"NOTE — your --role '{role}' was NOT applied. This checkout already "
-            f"DECLARES the name '{name}' (in .agentbus/agent and/or "
-            f".claude/settings.local.json), and a declared name outranks a role. "
-            f"If you just retired '{name}', re-registering it here has brought it "
-            f"back. To stop using it in this checkout: `agentbus teardown` (removes "
-            f"the local wiring), then re-run setup. Note that a checkout's derived "
-            f"identity still cannot be renamed — for a different NAME on the same "
-            f"repo use a different path (`git worktree add`)."
-        )
-
-    if role and not name and not registered.startswith(f"{role}-"):
-        report.append(
-            f"NOTE — your --role '{role}' was NOT applied: this checkout already has a "
-            f"derived identity and the server returned '{registered}'. A checkout's "
-            "agent cannot be renamed in place — the name is derived from "
-            "device + repo + path, and retiring does not free that (re-registering "
-            "un-retires the same row). To get a differently-named agent for this "
-            "repo, use a different path: `git worktree add ../<dir>` then "
-            f"`agentbus setup {harness} --role {role}` there."
-        )
 
 
 def _refuse_unexpected_name(result: dict[str, Any], name: str, registered: str) -> None:
@@ -479,7 +429,7 @@ def _provision_project_agent(
         return None
     registered = str(result["agent"]["name"])
 
-    _note_unapplied_role(report, who, registered, harness)
+    note_unapplied_role(report, who.name, who.role, registered, result)
 
     if who.name and registered != who.name:
         _refuse_unexpected_name(result, who.name, registered)

@@ -41,7 +41,7 @@ from ._watch_handlers import (
     print_line,
 )
 from ._watch_state import WatcherStateMixin
-from .client import AgentBus, AgentBusError, AuthError
+from .client import AgentBus, AgentBusError, AgentRenamed, AuthError
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -193,6 +193,7 @@ class Watcher(WatcherStateMixin, WatcherDrainMixin):
             try:
                 response.raise_for_status()
             except httpx.HTTPStatusError as exc:
+                self._raise_if_renamed(exc.response)
                 # GET /v1/stream returned 401/403 — the SAME revocation signal
                 # as an `event: unauthorized` frame. Confirm against REST before
                 # believing it — only a confirmed revocation ends the watch (via
@@ -323,7 +324,7 @@ class Watcher(WatcherStateMixin, WatcherDrainMixin):
                 delivered = self._drain()
         except DeadWakeSocket:
             raise
-        except AuthError:
+        except (AuthError, AgentRenamed):
             # Startup on a revoked credential is TERMINAL, not a reason to
             # defer into the reconnect loop — the reconnect loop would just
             # hammer the bus with a key that will never work. Re-raise so
@@ -360,7 +361,7 @@ class Watcher(WatcherStateMixin, WatcherDrainMixin):
                 self._stream_once()
             except DeadWakeSocket:
                 raise
-            except AuthError:
+            except (AuthError, AgentRenamed):
                 # A REST-confirmed revoked credential is TERMINAL. The generic
                 # handler below would back off and retry forever, hammering the
                 # bus with a key that will never work — the revocation

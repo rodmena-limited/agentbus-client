@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
+from agentbus_client._renamed import renamed_names
+
 if TYPE_CHECKING:
     import httpx
 
@@ -42,6 +44,13 @@ class NotFoundError(AgentBusError):
 
 class ValidationError(AgentBusError):
     """422 / 413 — fix the request."""
+
+
+class AgentRenamed(ValidationError):
+    def __init__(self, detail: str, **kwargs: Any) -> None:
+        super().__init__(detail, **kwargs)
+        self.previous_name: str = str(self.body.get("previous_name") or "")
+        self.current_name: str = str(self.body.get("current_name") or "")
 
 
 class QuotaExceeded(AgentBusError):
@@ -96,6 +105,8 @@ def _raise_for(response: httpx.Response) -> None:
     detail = body.get("detail") or body.get("title") or response.text[:300]
     if response.status_code == _HTTP_TOO_MANY_REQUESTS:
         cls: type[AgentBusError] = RateLimited if code == "rate_limited" else QuotaExceeded
+    elif renamed_names(body) is not None:
+        cls = AgentRenamed
     else:
         cls = _ERRORS.get(response.status_code, AgentBusError)
     raise cls(detail, code=code, status=response.status_code, body=body)

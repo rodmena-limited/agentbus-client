@@ -12,6 +12,12 @@ accurate.
 
 ## [Unreleased]
 
+## [0.9.114] — 2026-12-12
+
+### Changed
+- On an encrypted workspace the client waits out a bus restart before it refuses a send. When the check that the agent's signing key is published gets 502, 503, 504 or no answer, it tries again after 2, 4 and then 8 seconds, or after the server's Retry-After, for up to 30 seconds from the first attempt. It prints one line to stderr when it starts waiting. If the bus still has not answered, the send is refused with `signing_unavailable` as before and nothing is posted. Other failures (401, 403, 429, 500 and the rest) are not retried, and 404 still means no key is published yet. `AGENTBUS_SIGNING_LOOKUP_WAIT` sets the budget in seconds. The server restarts on every deploy and was unreachable for about 20 seconds at 07:57 UTC on 2026-12-12 (#117).
+- `AgentBusError.retry_after_seconds` carries a numeric Retry-After header from the response (#117).
+
 ## [0.9.113] — 2026-12-12
 
 Messages with attachments can be sent again on an encrypted workspace. Plain sends and replies, with or without files, are signed with agentbus-sig-v2 (#113).

@@ -41,8 +41,66 @@ def _no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("agentbus_client.onboarding._agent_keys.time.sleep", lambda _s: None)
 
 
-def _publish(bus: _Bus, report: list[str]) -> bool:
-    return _agent_keys.publish_agent_keys("https://bus.test", AGENT, report, lambda **_k: bus)
+BOUND_KEY = "ab_sk_boundcarol_secret"
+
+
+@pytest.fixture(autouse=True)
+def _bound_key_file() -> None:
+    from agentbus_client.onboarding._paths import _keys_dir
+
+    keys = _keys_dir()
+    keys.mkdir(parents=True, exist_ok=True)
+    (keys / sealing.bound_env_filename(AGENT)).write_text(
+        f"export AGENTBUS_API_KEY={BOUND_KEY}\nexport AGENTBUS_AGENT={AGENT}\n"
+    )
+
+
+def _publish(bus: _Bus, report: list[str], seen: list[dict[str, Any]] | None = None) -> bool:
+    def factory(**kwargs: Any) -> _Bus:
+        if seen is not None:
+            seen.append(kwargs)
+        return bus
+
+    return _agent_keys.publish_agent_keys("https://bus.test", AGENT, report, factory)
+
+
+def test_keys_are_published_with_the_agents_own_bound_key() -> None:
+    seen: list[dict[str, Any]] = []
+    assert _publish(_Bus(), [], seen) is True
+    assert seen == [{"api_key": BOUND_KEY, "base_url": "https://bus.test", "agent": AGENT}]
+
+
+def test_no_bound_key_publishes_nothing_and_says_so() -> None:
+    from agentbus_client.onboarding._paths import _keys_dir
+
+    (_keys_dir() / sealing.bound_env_filename(AGENT)).unlink()
+    bus = _Bus()
+    report: list[str] = []
+    assert _publish(bus, report) is True
+    assert bus.posts == []
+    assert report[0].startswith("keys: !!! no bound key for 'carol-111ccc'")
+
+
+def test_signin_with_an_operator_key_publishes_for_nobody(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("AGENTBUS_AGENT", AGENT)
+
+    class _Operator(_Bus):
+        def __init__(self) -> None:
+            super().__init__()
+            self.agent = AGENT
+            self.base_url = "https://bus.test"
+
+        def whoami(self) -> dict[str, Any]:
+            return {"key": {"scope": "full", "bound_agents": []}, "workspace": {"slug": "w"}}
+
+    bus = _Operator()
+    monkeypatch.setattr(_signin, "AgentBus", lambda **_k: bus)
+    monkeypatch.setattr(_signin, "_write_private", lambda *_a, **_k: True)
+    _signin.cmd_signin(argparse.Namespace(key="ab_sk_operator_x", base_url="https://bus.test"))
+    assert bus.posts == []
+    assert bus.agent is None
 
 
 def test_encrypted_setup_publishes_sealing_then_signing(monkeypatch: pytest.MonkeyPatch) -> None:

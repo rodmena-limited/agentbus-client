@@ -143,8 +143,14 @@ def test_helper_survives_final_failure_being_a_different_exception_shape(
 def test_report_line_on_publish_failure_is_loud_enough_to_notice(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    from agentbus_client import sealing
     from agentbus_client.onboarding import _agent_keys
+    from agentbus_client.onboarding._paths import _keys_dir
 
+    _keys_dir().mkdir(parents=True, exist_ok=True)
+    (_keys_dir() / sealing.bound_env_filename("ephemeral-agent")).write_text(
+        "export AGENTBUS_API_KEY=ab_sk_bound_x\n"
+    )
     monkeypatch.setattr("agentbus_client.onboarding._agent_keys.time.sleep", lambda _s: None)
 
     class _Refusing:

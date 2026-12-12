@@ -89,8 +89,18 @@ def publish_agent_keys(
     report: list[str],
     factory: Callable[..., Any] = AgentBus,
 ) -> bool:
+    from ._identity import _agent_key
+
+    bound_key = _agent_key(name)
+    if not bound_key:
+        report.append(
+            f"keys: !!! no bound key for '{name}' in the keys directory, so its sealing and "
+            "signing keys were not published. They are published only with the agent's own "
+            "bound key. Re-run setup once the bound key exists."
+        )
+        return True
     try:
-        bus = factory(base_url=base_url, agent=name)
+        bus = factory(api_key=bound_key, base_url=base_url, agent=name)
         encrypted = workspace_encrypted(bus)
     except Exception as exc:  # noqa: BLE001
         report.append(

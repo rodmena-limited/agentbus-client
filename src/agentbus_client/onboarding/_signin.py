@@ -152,6 +152,7 @@ def cmd_signin(args: argparse.Namespace) -> int:
 
     ui.ok(f"key VERIFIED against {bus.base_url}")
     ui.item("workspace", f"{workspace.get('slug')} ({workspace.get('id')})")
+    bus.agent = bound[0] if len(bound) == 1 else None
     sealing_ready = _ensure_sealing_key(bus, ui)
     ui.item("scope", f"{scope}  (scopes are cumulative — every scope may read)")
     ui.item("bound to", ", ".join(bound) if bound else "(unbound — operator credential)")

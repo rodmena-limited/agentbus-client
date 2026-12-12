@@ -455,6 +455,10 @@ def cmd_register(args: argparse.Namespace) -> int:
             print(f"  {line}")
         print(wired_note)
         _print_persona_outcome(result, getattr(args, "persona", None))
+        from agentbus_client.onboarding._role_note import role_ignored_lines
+
+        for line in role_ignored_lines(result):
+            print(f"\n  {line}")
         _print_readiness(key_note, wired_note)
     return 0 if keys_ok else 1
 

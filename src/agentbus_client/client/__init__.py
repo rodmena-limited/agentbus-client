@@ -12,6 +12,7 @@ from .base import (
 )
 from .errors import (
     AgentBusError as AgentBusError,
+    AgentRenamed as AgentRenamed,
     AuthError as AuthError,
     EmptyBodyError as EmptyBodyError,
     IncompleteListing as IncompleteListing,
@@ -44,6 +45,7 @@ from .sync_client import (
 __all__ = [
     "AgentBus",
     "AgentBusError",
+    "AgentRenamed",
     "AsyncAgentBus",
     "AuthError",
     "Delivery",

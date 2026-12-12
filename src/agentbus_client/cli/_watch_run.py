@@ -8,7 +8,8 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING, Any
 
-from agentbus_client.client import AgentBusError, AuthError
+from agentbus_client._renamed import renamed_lines
+from agentbus_client.client import AgentBusError, AgentRenamed, AuthError
 
 from . import _common
 from ._common import _cfg_dir
@@ -200,6 +201,10 @@ def _run_foreground(
             print(f"agentbus watch: {exc}", file=sys.stderr)
             print("  A fresh session's monitor will re-arm the wake path.", file=sys.stderr)
             return EXIT_DEAD_WAKE_SOCKET
+        except AgentRenamed as exc:
+            for line in renamed_lines(exc.previous_name or agent, exc.current_name):
+                print(f"agentbus watch: {line}", file=sys.stderr)
+            return 8
         except AuthError as exc:
             # SPECS/0020: a revoked key is TERMINAL — retrying will hammer
             # the bus with a credential that will never work. Exit 8 so the

@@ -339,6 +339,15 @@ def _hook_warn(what: str, exc: BaseException) -> None:
     Any ab_sk_ token is scrubbed: this text goes to a terminal and into
     transcripts, and an exception is not a place we control the contents of.
     """
+    current = getattr(exc, "current_name", None)
+    if getattr(exc, "code", None) == "agent_renamed" and current:
+        from agentbus_client._renamed import renamed_lines
+
+        previous = getattr(exc, "previous_name", None) or "this agent"
+        print(f"agentbus-hook: could not {what}.", file=sys.stderr)
+        for line in renamed_lines(previous, current):
+            print(f"  {line}", file=sys.stderr)
+        return
     detail = _scrub(f"{exc}")
 
     # AUTH AND REACHABILITY WANT OPPOSITE RESPONSES — rotate versus wait — and

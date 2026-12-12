@@ -9,7 +9,14 @@ import sys
 from functools import lru_cache
 from typing import TYPE_CHECKING
 
-from agentbus_client.client import AgentBusError, AuthError, QuotaExceeded, ServiceUnavailable
+from agentbus_client._renamed import renamed_lines
+from agentbus_client.client import (
+    AgentBusError,
+    AgentRenamed,
+    AuthError,
+    QuotaExceeded,
+    ServiceUnavailable,
+)
 from agentbus_client.client.errors import TransportError
 
 from . import (
@@ -192,7 +199,10 @@ NOT_SIGNED_IN = [
 ]
 
 
-def _bus_error_exit(args: argparse.Namespace, exc: AgentBusError) -> int:
+def _bus_error_exit(args: argparse.Namespace, exc: AgentBusError) -> int:  # noqa: PLR0911
+    if isinstance(exc, AgentRenamed):
+        lines = renamed_lines(exc.previous_name, exc.current_name)
+        return _fail(args, 8, exc.code, exc.detail, lines)
     if isinstance(exc, QuotaExceeded):
         lines = [f"quota exceeded: {exc.detail}"]
         if exc.reset_at:

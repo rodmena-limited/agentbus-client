@@ -12,6 +12,7 @@ EARS SPEC:
 - If the server answers 409 name_taken, name_history_full or 422 validation_error, then rename shall exit non-zero, print the server's reason (and suggestion), and change no local file.
 - When any request returns 409 agent_renamed, setup, watch, send and the hooks shall print the current name and the command that points the checkout at it, and shall not report a bus outage.
 - When a read or send response carries renamed {from,to} (or a list), the CLI shall print a one-line notice naming the new name.
+- If the acting agent was not named with --agent and it differs from the agent this checkout declares, then 'agentbus rename' shall refuse with exit 2 before any request and change no file. (Added 2026-12-12 after a live check inherited AGENTBUS_AGENT and renamed the wrong agent.)
 - After rename, a message sealed to the agent before the rename shall still open, and a message signed before the rename shall still verify.
 
 TECHNICAL PROBLEMS: 1. remote rename + local multi-file move with crash-safe convergence; 2. typed error for a renamed identity across surfaces; 3. advisory fields in responses.

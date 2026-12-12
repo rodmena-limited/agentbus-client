@@ -108,7 +108,7 @@ def _canonical_v2(body: dict[str, Any], *, in_reply_to: str = "") -> bytes:
         b"body-sha256: " + BODY_SHA.encode() + b"\n"
         b"attachments: 0\n"
         b"created: " + str(body["signed_at"]).encode() + b"\n"
-        b"nonce: " + body["signature_nonce"].encode() + b"\n"
+        b"nonce: " + str(body["signature_nonce"]).encode() + b"\n"
     )
 
 

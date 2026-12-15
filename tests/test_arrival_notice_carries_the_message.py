@@ -361,7 +361,12 @@ def test_no_socket_means_no_fetch(monkeypatch: pytest.MonkeyPatch, capsys: Any) 
     calls: list[Any] = []
     monkeypatch.setenv("AGENTBUS_AGENT", READER)
     monkeypatch.delenv("CLAUDE_CODE_MESSAGING_SOCKET", raising=False)
-    monkeypatch.setattr(_arrival, "fetch", lambda *a, **k: calls.append(a) or {})
+
+    def _fetch(*a: Any, **_k: Any) -> dict[str, Any]:
+        calls.append(a)
+        return {}
+
+    monkeypatch.setattr(_arrival, "fetch", _fetch)
     assert claude_code.inject(_args()) == 0
     assert calls == []
     assert capsys.readouterr().out.strip() == f"[9] {SENDER} via AgentBus: Alice to Charlie ping"

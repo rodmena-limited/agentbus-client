@@ -110,7 +110,12 @@ def test_without_the_flag_a_dead_socket_keeps_the_one_line(
 def test_the_cli_accepts_the_flag(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: list[str] = []
     monkeypatch.setenv("AGENTBUS_AGENT", READER)
-    monkeypatch.setattr(_arrival, "fetch", lambda d, a, **k: seen.append(d) or {"error": "x"})
+
+    def _fetch(delivery: str, _agent: str, **_k: Any) -> dict[str, Any]:
+        seen.append(delivery)
+        return {"error": "x"}
+
+    monkeypatch.setattr(_arrival, "fetch", _fetch)
     out = _no_socket(monkeypatch)
     rc = claude_code.main(
         ["inject", "--full-stdout", "--sender", "p", "--subject", "s", "--delivery", DELIVERY]

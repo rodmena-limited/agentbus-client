@@ -1,6 +1,6 @@
 # 0118 — The arrival notice carries the whole message
 
-Ticket: issuedb #118. Status: in progress.
+Ticket: issuedb #118. Status: closed (0.9.116; framing revised in 0.9.117, see SPECS/0119).
 
 REQUESTED BY the operator (2026-12-15): the session should not have to read an arriving message again; the notice must carry clear information.
 

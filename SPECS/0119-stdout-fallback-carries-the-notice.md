@@ -1,6 +1,6 @@
 # 0119 — The stdout fallback carries the full arrival notice
 
-Ticket: issuedb #119. Status: in progress. Follows #118.
+Ticket: issuedb #119. Status: client released in 0.9.117; plugin 0.6.37 awaiting publish (claude-plugins-marketplace PR #1). Follows #118.
 
 REQUESTED BY the operator (2026-12-15), follow-on to #118.
 

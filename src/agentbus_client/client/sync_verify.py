@@ -33,9 +33,13 @@ class SyncVerifyMixin(_MixinBase):
         concluded, beside what the platform said, so a disagreement is visible
         rather than averaged away.
         """
-        from agentbus_client import _signing  # package root, NOT client/ — see below
+        return self.verify_delivery(self.read(delivery_id, agent=agent), agent=agent)
 
-        message = self.read(delivery_id, agent=agent)
+    def verify_delivery(
+        self, message: dict[str, Any], *, agent: str | None = None
+    ) -> dict[str, Any]:
+        from agentbus_client import _signing
+
         provenance = message.get("provenance") or {}
         block = provenance.get("signature") or {}
         if not block.get("signed"):

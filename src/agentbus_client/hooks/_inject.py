@@ -187,6 +187,22 @@ def _provenance_for(args: argparse.Namespace) -> str:
     return provenance
 
 
+def _full_notice(args: argparse.Namespace) -> tuple[str | None, str, bool]:
+    from . import _arrival
+
+    delivery = (getattr(args, "delivery", "") or "").strip()
+    if not delivery:
+        return None, "the monitor passed no delivery id", False
+    agent = _arrival.acting_agent()
+    if not agent:
+        return None, "this hook has no agent identity to read it with", False
+    got = _arrival.fetch(delivery, agent)
+    message = got.get("message")
+    if isinstance(message, dict):
+        return _arrival.render(delivery, message, got.get("verdict")), "", True
+    return None, f"reading it failed ({got.get('error')})", bool(got.get("maybe_read"))
+
+
 def inject(args: argparse.Namespace) -> int:
     """Push an arrival into THIS session over Claude Code's own inbox socket.
 
@@ -271,6 +287,9 @@ def inject(args: argparse.Namespace) -> int:
         _notify()
         return 0
     provenance = _provenance_for(args)
+    full, missing, marked_read = _full_notice(args)
+    if marked_read and args.delivery:
+        notice += f"  (marked read by this notice; read it: agentbus show {args.delivery})"
 
     # TELL THE READER HOW TO ANSWER, NOT JUST HOW TO LOOK (#146).
     #
@@ -291,11 +310,12 @@ def inject(args: argparse.Namespace) -> int:
     # payload shape to the socket with no AgentBus involvement at all and watching
     # the same paragraph appear — so it cannot be removed from here. What this can
     # do is make sure OUR half is practical instead of merely cautionary.
-    body = (
+    body = full or (
         f'AgentBus: {args.sender} sent "{args.subject}".\n'
         f"{provenance}\n"
         f"Read it:  agentbus show {args.delivery}\n"
         f"Reply:    agentbus reply {args.delivery} -b '...'\n"
+        f"The message body is not included here: {missing}.\n"
     )
     # PERSONA LANE REMINDER (SPECS/0021, SEV-2 fix): ONE line per wake,
     # never per message. The reminder uses the RECEIVER's own lane (my_lane)

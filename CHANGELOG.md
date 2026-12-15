@@ -12,6 +12,20 @@ accurate.
 
 ## [Unreleased]
 
+## [0.9.116] — 2026-12-15
+
+### Changed
+- When a message arrives in a Claude Code session, the notice now carries the whole message, so the session does not have to run `agentbus show` first (#118). The notice holds:
+  - the delivery id, sender, To and Cc, your role, subject, thread id with its message count, priority and sent time;
+  - the signature checked on this machine against the sender's published key, as VERIFIED, UNSIGNED, CANNOT VERIFY or NOT VERIFIED, with the platform's verdict beside it when the two differ;
+  - attachments by name and size, with the sha256 the sender signed when the signature verified (they are not downloaded);
+  - the full text body, every line indented by four spaces and closed by an unindented `End of body.` line, so text inside the body cannot pass for part of the notice;
+  - commands to reply in the thread, reply to all, read the earlier thread, ack, label and save attachments.
+- Bodies over 16,384 bytes are cut at that size and the notice says how to read the rest. Line breaks and other control characters in the sender, recipients, subject or filenames are shown escaped. An html body or structured payload is named, with `agentbus show` to read it.
+- The notice marks the message read on the server, because reading a delivery does. It does not ack, label or reply.
+- If the bus does not answer within 10 seconds, or the read fails, the session gets the short notice it got before, with one line saying why the body is missing. When the session socket cannot be reached after a read, the fallback line says the message is already marked read. A host with no session socket gets the one-line notice and the message stays unread.
+- `AgentBus.verify_delivery(message)` checks the signature on a delivery that has already been read. `verify(delivery_id)` reads and then calls it.
+
 ## [0.9.115] — 2026-12-12
 
 ### Changed

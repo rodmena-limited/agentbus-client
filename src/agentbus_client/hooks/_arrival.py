@@ -8,7 +8,7 @@ from ._session import _is_self_send
 
 BODY_CAP_BYTES = 16384
 FETCH_DEADLINE_S = 10.0
-_INDENT = "    "
+_QUOTE = "| "
 
 
 def _escaped(ch: str) -> str:
@@ -29,7 +29,8 @@ def framed_body(text: str, cap: int = BODY_CAP_BYTES) -> tuple[list[str], int, b
     cut = len(raw) > cap
     shown = raw[:cap].decode("utf-8", "ignore") if cut else text
     lines = shown.splitlines() or [""]
-    return [_INDENT + _body_line(line) for line in lines], len(raw), cut
+    quoted = [_QUOTE + _body_line(line) if line else "|" for line in lines]
+    return quoted, len(raw), cut
 
 
 def fetch(delivery_id: str, agent: str, deadline: float = FETCH_DEADLINE_S) -> dict[str, Any]:
@@ -152,7 +153,7 @@ def _commands(delivery_id: str, message: dict[str, Any]) -> list[str]:
     if isinstance(total, int) and total > 1:
         lines.append(f"  Earlier messages:  agentbus show {delivery_id} --thread")
     lines.append(f"  Mark it done:      agentbus ack {delivery_id}")
-    lines.append(f"  File it:           agentbus labels {delivery_id} --add <label>")
+    lines.append(f"  File it:           agentbus labels {delivery_id} --add LABEL")
     if message.get("attachments"):
         lines.append(f"  Save attachments:  agentbus attachment {delivery_id} --all")
     return lines
@@ -190,7 +191,7 @@ def render(delivery_id: str, message: dict[str, Any], verdict: dict[str, Any] | 
         out.append(f"The body is sealed and this machine could not open it: {one_line(unreadable)}")
     else:
         lines, size, cut = framed_body(message.get("text_body") or "")
-        out.append("Full message body, each line indented by four spaces:")
+        out.append("Full message body, every line starting with '| ':")
         out.append("")
         out.extend(lines)
         out.append("")

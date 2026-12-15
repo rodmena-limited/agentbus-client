@@ -976,7 +976,7 @@ wheels = [
 
 [[package]]
 name = "rodmena-agentbus"
-version = "0.9.116"
+version = "0.9.117"
 source = { editable = "." }
 dependencies = [
     { name = "bulkman" },

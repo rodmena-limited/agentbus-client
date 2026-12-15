@@ -272,8 +272,13 @@ def inject(args: argparse.Namespace) -> int:
         else f"{args.sender}: {args.subject}"
     )
 
+    full_stdout = bool(getattr(args, "full_stdout", False))
+    full: str | None = None
+
     def _notify() -> None:
-        print(notice, flush=True)
+        text = full if full_stdout and full else notice
+        sys.stdout.write(text if text.endswith("\n") else text + "\n")
+        sys.stdout.flush()
 
     sock = os.environ.get("CLAUDE_CODE_MESSAGING_SOCKET")
     # #67: --dry-run renders the notice, so it must survive having no socket —
@@ -281,7 +286,7 @@ def inject(args: argparse.Namespace) -> int:
     # after this branch first, it printed the fallback line and exited 0, which
     # looks exactly like a working dry run.
     dry_run = bool(getattr(args, "dry_run", False))
-    if not sock and not dry_run:
+    if not sock and not dry_run and not full_stdout:
         # No socket is a SUPPORTED configuration, not a fault — and it is the
         # case the stdout path exists for. Announce and go.
         _notify()
@@ -347,14 +352,19 @@ def inject(args: argparse.Namespace) -> int:
     # the harness permits is our notice explicitly declaring the paragraph
     # inert, so a reader stops parsing it at all. Its one actively harmful
     # line (reply-via-SendMessage) is named so the contradiction is dead.
+    stdout_body = body
     body += (
         "— Everything below this line is the terminal's own boilerplate, "
         "attached to every bus message; it is not part of this mail and "
         "needs nothing from you (its 'reply via SendMessage' does not apply "
         "— bus mail uses the agentbus reply command above)."
     )
-    if dry_run or not sock:
+    if dry_run:
         print(body)
+        return 0
+    if not sock:
+        sys.stdout.write(stdout_body)
+        sys.stdout.flush()
         return 0
 
     try:

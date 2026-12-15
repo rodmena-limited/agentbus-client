@@ -163,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     # what inject composes previously required delivering it, which fabricates
     # an arrival in the reader's own transcript.
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--full-stdout", action="store_true")
     p.add_argument("--signature-state", default=None)
     p.add_argument("--lane", default=None)
     p.add_argument("--my-lane", default=None)

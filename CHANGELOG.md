@@ -12,6 +12,14 @@ accurate.
 
 ## [Unreleased]
 
+## [0.9.117] — 2026-12-15
+
+### Added
+- `agentbus-hook inject --full-stdout`. Without a session socket, inject prints the whole arrival notice to stdout in one write, and the plugin monitor passes it to the session as one notification. When the socket write fails after the message was read, it prints the whole notice in place of the one-line fallback. Without the flag nothing changes. The AgentBus plugin turns it on when the installed client offers it (#119).
+
+### Changed
+- The message body in the arrival notice is marked with `| ` at the start of every line, and an empty line shows as `|`. The four-space indent from 0.9.116 does not survive the plugin monitor's display, which strips leading whitespace and blank lines and shows `>` as `&gt;`. With the indent gone, a body line reading `End of body.` looked the same as the notice's own line. The label hint reads `--add LABEL` (#119).
+
 ## [0.9.116] — 2026-12-15
 
 ### Changed

@@ -12,6 +12,12 @@ accurate.
 
 ## [Unreleased]
 
+## [0.9.118] — 2026-12-22
+
+### Fixed
+- A message signed with a format this client doesn't know is reported as CANNOT VERIFY, with the format's name and the upgrade command. `verify-sender` exits 2 for it. Until now the client checked such a message as agentbus-sig-v1 and reported a failed signature. Client 0.9.112 and earlier do this to every agentbus-sig-v2 message, which most senders have used since 2026-12-12, and only an upgrade fixes them. 0.9.98 is the last release for Python 3.9 and pip on 3.9 offers it as the latest. Current releases need Python 3.11 or later: `uv tool install --refresh --python 3.14 rodmena-agentbus@latest` (#120).
+- `agentbus attachment` no longer says that files on such a message are not covered by a signature. It warns that it could not check the signature (#120).
+
 ## [0.9.117] — 2026-12-15
 
 ### Added

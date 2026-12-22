@@ -150,15 +150,15 @@ class AsyncMiscMixin(_MixinBase):
                 "platform_said": block.get("state"),
             }
         from ._verify_canonical import (
+            cannot_check,
             canonical_for,
-            missing_v2_fields,
             signature_version,
             signed_attachments,
         )
 
         payload = canonical_for(message, block, sender, signed_for)
         if payload is None:
-            return missing_v2_fields(block)
+            return cannot_check(block)
         try:
             _signing.verify(match["public_key"], payload, block.get("signature"))
         except _signing.BadSignatureError as exc:

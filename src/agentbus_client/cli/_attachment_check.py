@@ -3,14 +3,15 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING, Any
 
+from agentbus_client.client._verify_canonical import V1, signature_version
+
 if TYPE_CHECKING:
     from agentbus_client.client import AgentBus
 
 
-def _is_v2(delivery: dict[str, Any]) -> bool:
+def _may_cover_files(delivery: dict[str, Any]) -> bool:
     block = (delivery.get("provenance") or {}).get("signature") or {}
-    form = (block.get("verify_yourself") or {}).get("canonical_form")
-    return bool(block.get("signed")) and form == "agentbus-sig-v2"
+    return bool(block.get("signed")) and signature_version(block) != V1
 
 
 def _refuse(delivery_id: str, why: str) -> SystemExit:
@@ -40,7 +41,7 @@ def _match_listing(
 
 def signed_hashes(bus: AgentBus, delivery_id: str, delivery: dict[str, Any]) -> dict[int, str]:
     attachments = delivery.get("attachments") or []
-    if not _is_v2(delivery):
+    if not _may_cover_files(delivery):
         print(
             f"note: the attachments on delivery {delivery_id} are not covered by a sender "
             "signature, so they are saved without a hash check",

@@ -5,12 +5,13 @@ from typing import Any
 
 from .errors import AgentBusError
 
+V1 = "agentbus-sig-v1"
 V2 = "agentbus-sig-v2"
 
 
 def signature_version(block: dict[str, Any]) -> str:
     form = (block.get("verify_yourself") or {}).get("canonical_form")
-    return V2 if form == V2 else "agentbus-sig-v1"
+    return str(form) if form else V1
 
 
 def signed_attachments(block: dict[str, Any]) -> list[dict[str, Any]]:
@@ -26,11 +27,14 @@ def canonical_for(
 ) -> bytes | None:
     from agentbus_client import _signing
 
+    version = signature_version(block)
+    if version not in (V1, V2):
+        return None
     to = [str(x) for x in signed_for.get("to") or []]
     cc = [str(x) for x in signed_for.get("cc") or []]
     subject = message.get("subject")
     priority = str(message.get("priority") or "normal")
-    if signature_version(block) != V2:
+    if version == V1:
         return _signing.canonical_bytes(
             sender=sender,
             to=to,
@@ -61,14 +65,22 @@ def canonical_for(
     )
 
 
-def missing_v2_fields(block: dict[str, Any]) -> dict[str, Any]:
+def cannot_check(block: dict[str, Any]) -> dict[str, Any]:
+    version = signature_version(block)
+    reason = (
+        "cannot check: the message is signed with agentbus-sig-v2 but this server "
+        "did not return its signed_at and nonce. This is NOT a failed signature."
+    )
+    if version != V2:
+        reason = (
+            f"cannot check: the message is signed with {version!r}, a format this client "
+            "does not know. This is NOT a failed signature. Upgrade the client: "
+            "uv tool install --refresh rodmena-agentbus@latest"
+        )
     return {
         "verified": False,
         "verdict": "unverifiable",
-        "reason": (
-            "cannot check: the message is signed with agentbus-sig-v2 but this server "
-            "did not return its signed_at and nonce. This is NOT a failed signature."
-        ),
+        "reason": reason,
         "platform_said": block.get("state"),
     }
 

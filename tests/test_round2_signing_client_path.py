@@ -225,18 +225,21 @@ def test_verify_sender_reports_valid_for_genuine_signature() -> None:
 
 
 @pytest.mark.parametrize(
-    "overrides",
+    ("overrides", "reason"),
     [
-        {"subject": "Quarterly close (edited)"},
-        {"body_sha": hashlib.sha256(b"ledger unbalanced\n").hexdigest()},
-        {"signature": FOREIGN_SIG},
+        ({"subject": "Quarterly close (edited)"}, "signature does not verify: "),
+        (
+            {"body_sha": hashlib.sha256(b"ledger unbalanced\n").hexdigest()},
+            "the body is not the one that was signed: ",
+        ),
+        ({"signature": FOREIGN_SIG}, "signature does not verify: "),
     ],
 )
-def test_verify_sender_reports_invalid_for_tampering(overrides: Any) -> None:
+def test_verify_sender_reports_invalid_for_tampering(overrides: Any, reason: str) -> None:
     result = _verify(_delivery(**overrides))
     assert result["verified"] is False
     assert result["verdict"] == "invalid"
-    assert result["reason"] == "signature does not verify: signature does not verify"
+    assert result["reason"].startswith(reason)
     assert result["platform_said"] == "valid"
 
 

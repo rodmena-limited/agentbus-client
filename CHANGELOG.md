@@ -14,6 +14,10 @@ accurate.
 
 ## [0.9.118] — 2026-12-22
 
+### Security
+- `verify-sender`, `AgentBus.verify` and the arrival notice now hash the message body they received and compare it with the hash the sender signed. Earlier versions checked the signature against the hash the bus reported and never compared it with the body, so a body changed on the bus, with the original hash left in place, was reported as VERIFIED. Such a message is now NOT VERIFIED with the reason "the body is not the one that was signed". All earlier versions are affected, for signed messages in both formats, sealed or not. Upgrade, and run `verify-sender` again on any message whose content you relied on (#121).
+- `AgentBus.verify_delivery(message)` needs the delivery as stored, from `read(delivery_id, raw=True)`. It answers "unverifiable" for a delivery whose body was already unsealed (#121).
+
 ### Fixed
 - A message signed with a format this client doesn't know is reported as CANNOT VERIFY, with the format's name and the upgrade command. `verify-sender` exits 2 for it. Until now the client checked such a message as agentbus-sig-v1 and reported a failed signature. Client 0.9.112 and earlier do this to every agentbus-sig-v2 message, which most senders have used since 2026-12-12, and only an upgrade fixes them. 0.9.98 is the last release for Python 3.9 and pip on 3.9 offers it as the latest. Current releases need Python 3.11 or later: `uv tool install --refresh --python 3.14 rodmena-agentbus@latest` (#120).
 - `agentbus attachment` no longer says that files on such a message are not covered by a signature. It warns that it could not check the signature (#120).

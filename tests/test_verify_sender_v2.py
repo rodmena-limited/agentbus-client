@@ -16,7 +16,8 @@ READER = "heidi-113bbb"
 DELIVERY = "01DELIVERY0000000000000000"
 NONCE = "0a0cd885d6e079acb4032dd902b0ac40"
 SIGNED_AT = 1797061833
-BODY_SHA = hashlib.sha256(b"sealed body bytes").hexdigest()
+BODY = "sealed body bytes"
+BODY_SHA = hashlib.sha256(BODY.encode()).hexdigest()
 FILES = [
     {"index": 0, "sha256": hashlib.sha256(b"one").hexdigest(), "filename": "handback.pdf"},
     {"index": 1, "sha256": hashlib.sha256(b"two").hexdigest(), "filename": "expected.sha256"},
@@ -51,6 +52,7 @@ def _v2_message() -> dict[str, Any]:
     return {
         "subject": "v2 probe send",
         "priority": "normal",
+        "text_body": BODY,
         "body_sha256": BODY_SHA,
         "sender_agent_name": SENDER,
         "provenance": {
@@ -86,6 +88,7 @@ def _v1_message() -> dict[str, Any]:
     return {
         "subject": "plain",
         "priority": "normal",
+        "text_body": BODY,
         "body_sha256": BODY_SHA,
         "sender_agent_name": SENDER,
         "provenance": {
@@ -120,7 +123,7 @@ def _verify(message: dict[str, Any]) -> dict[str, Any]:
     bus._client = httpx.Client(
         base_url=bus.base_url, transport=httpx.MockTransport(_handler(message))
     )
-    bus.read = lambda delivery_id, agent=None: message  # type: ignore[method-assign,assignment,misc]
+    bus.read = lambda delivery_id, agent=None, raw=False: message  # type: ignore[method-assign]
     return bus.verify(DELIVERY)
 
 
@@ -175,7 +178,9 @@ def test_the_async_client_verifies_v2_too() -> None:
             base_url=bus.base_url, transport=httpx.MockTransport(_handler(message))
         )
 
-        async def _read(delivery_id: str, agent: str | None = None) -> dict[str, Any]:
+        async def _read(
+            delivery_id: str, agent: str | None = None, *, raw: bool = False
+        ) -> dict[str, Any]:
             return message
 
         bus.read = _read  # type: ignore[method-assign,assignment]

@@ -6,6 +6,13 @@ from typing import TYPE_CHECKING, Any
 
 import httpx
 
+from ._verify_canonical import (
+    body_problem,
+    cannot_check,
+    canonical_for,
+    signature_version,
+    signed_attachments,
+)
 from .errors import AgentBusError, TransportError, _raise_for
 from .models import _max_attachment_bytes
 
@@ -33,7 +40,7 @@ class SyncVerifyMixin(_MixinBase):
         concluded, beside what the platform said, so a disagreement is visible
         rather than averaged away.
         """
-        return self.verify_delivery(self.read(delivery_id, agent=agent), agent=agent)
+        return self.verify_delivery(self.read(delivery_id, agent=agent, raw=True), agent=agent)
 
     def verify_delivery(
         self, message: dict[str, Any], *, agent: str | None = None
@@ -107,25 +114,9 @@ class SyncVerifyMixin(_MixinBase):
         # collapsed - the same distinction `unverifiable` already draws on the
         # server side, and which this client had on the missing-key path and
         # nowhere else.
-        if not message.get("body_sha256"):
-            return {
-                "verified": False,
-                "verdict": "unverifiable",
-                "reason": (
-                    "cannot check: this server did not return `body_sha256` for "
-                    "this copy of the message, so there is nothing to verify the "
-                    "signature against. This is NOT a failed signature. Upgrade "
-                    "the server, or verify through a recipient's delivery id."
-                ),
-                "platform_said": block.get("state"),
-            }
-        from ._verify_canonical import (
-            cannot_check,
-            canonical_for,
-            signature_version,
-            signed_attachments,
-        )
-
+        problem = body_problem(message, block)
+        if problem:
+            return problem
         payload = canonical_for(message, block, sender, signed_for)
         if payload is None:
             return cannot_check(block)

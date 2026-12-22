@@ -41,10 +41,10 @@ def fetch(delivery_id: str, agent: str, deadline: float = FETCH_DEADLINE_S) -> d
             from agentbus_client.client import AgentBus
 
             bus = AgentBus(agent=agent)
-            message = bus.read(delivery_id)
-            box["message"] = message
+            stored = bus.read(delivery_id, raw=True)
+            box["message"] = bus.unseal_message(dict(stored))
             try:
-                box["verdict"] = bus.verify_delivery(dict(message))
+                box["verdict"] = bus.verify_delivery(stored)
             except Exception as exc:  # noqa: BLE001
                 box["verdict"] = {
                     "verified": False,

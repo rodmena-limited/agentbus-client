@@ -158,7 +158,8 @@ def _tamper_priority(m: Any) -> None:
     m["priority"] = "background"
 
 
-def _tamper_body_hash(m: Any) -> None:
+def _tamper_body_and_its_hash(m: Any) -> None:
+    m["text_body"] = "a different body"
     m["body_sha256"] = hashlib.sha256(b"a different body").hexdigest()
 
 
@@ -192,7 +193,7 @@ def _tamper_signature_bytes(m: Any) -> None:
     [
         _tamper_subject,
         _tamper_priority,
-        _tamper_body_hash,
+        _tamper_body_and_its_hash,
         _tamper_to_added,
         _tamper_to_removed,
         _tamper_cc_dropped,

@@ -65,6 +65,39 @@ def canonical_for(
     )
 
 
+def body_problem(message: dict[str, Any], block: dict[str, Any]) -> dict[str, Any] | None:
+    expected = message.get("body_sha256")
+    verdict = "unverifiable"
+    if not expected:
+        reason = (
+            "cannot check: this server did not return `body_sha256` for "
+            "this copy of the message, so there is nothing to verify the "
+            "signature against. This is NOT a failed signature. Upgrade "
+            "the server, or verify through a recipient's delivery id."
+        )
+    elif message.get("sealed_opened"):
+        reason = (
+            "cannot check: the body was already unsealed, and the signature covers the "
+            "stored bytes. This is NOT a failed signature. Pass the delivery as stored: "
+            "read(delivery_id, raw=True)."
+        )
+    else:
+        received = hashlib.sha256((message.get("text_body") or "").encode()).hexdigest()
+        if received == expected:
+            return None
+        verdict = "invalid"
+        reason = (
+            "the body is not the one that was signed: the bus reports sha256 "
+            f"{expected} and the body it sent hashes to {received}"
+        )
+    return {
+        "verified": False,
+        "verdict": verdict,
+        "reason": reason,
+        "platform_said": block.get("state"),
+    }
+
+
 def cannot_check(block: dict[str, Any]) -> dict[str, Any]:
     version = signature_version(block)
     reason = (

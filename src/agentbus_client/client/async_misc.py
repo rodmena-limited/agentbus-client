@@ -10,6 +10,13 @@ import httpx
 from agentbus_client._timefmt import _as_instant, _duration_seconds, _expiry_instant
 
 from ._route_signing import draft_context, draft_send_body, reminder_signed
+from ._verify_canonical import (
+    body_problem,
+    cannot_check,
+    canonical_for,
+    signature_version,
+    signed_attachments,
+)
 from .errors import AgentBusError, TransportError, _raise_for
 from .models import _max_attachment_bytes
 
@@ -106,7 +113,7 @@ class AsyncMiscMixin(_MixinBase):
         """
         from agentbus_client import _signing  # package root, NOT client/ — see below
 
-        message = await self.read(delivery_id, agent=agent)
+        message = await self.read(delivery_id, agent=agent, raw=True)
         provenance = message.get("provenance") or {}
         block = provenance.get("signature") or {}
         if not block.get("signed"):
@@ -139,23 +146,9 @@ class AsyncMiscMixin(_MixinBase):
         signed_for = (block.get("verify_yourself") or {}).get("signed_recipients") or {}
         if isinstance(signed_for, str):
             signed_for = json.loads(signed_for)
-        if not message.get("body_sha256"):
-            return {
-                "verified": False,
-                "verdict": "unverifiable",
-                "reason": (
-                    "cannot check: this server did not return `body_sha256` for "
-                    "this copy of the message. This is NOT a failed signature."
-                ),
-                "platform_said": block.get("state"),
-            }
-        from ._verify_canonical import (
-            cannot_check,
-            canonical_for,
-            signature_version,
-            signed_attachments,
-        )
-
+        problem = body_problem(message, block)
+        if problem:
+            return problem
         payload = canonical_for(message, block, sender, signed_for)
         if payload is None:
             return cannot_check(block)

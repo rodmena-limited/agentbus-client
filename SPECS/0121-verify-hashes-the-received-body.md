@@ -1,6 +1,6 @@
 # 0121 — verify hashes the body it received
 
-Ticket: issuedb #121. Status: in progress.
+Ticket: issuedb #121. Status: closed.
 
 FOUND 2026-12-22 following up rodmena-webmail-v2-c53564 (01MAFV05QA66SZ24V7VRFR0JQW), who noted they had not tested a changed body with an unchanged body_sha256.
 

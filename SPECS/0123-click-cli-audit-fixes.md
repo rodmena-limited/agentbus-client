@@ -1,7 +1,7 @@
 # #123: Click CLI audit fixes for option shadowing, mutual exclusion, help, and verbs
 
 - Ticket: issuedb #123
-- Status: in-progress
+- Status: closed 2026-12-30
 
 ## EARS SPEC
 

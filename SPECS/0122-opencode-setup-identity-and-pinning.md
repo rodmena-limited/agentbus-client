@@ -1,7 +1,7 @@
 # #122: Fix opencode setup identity, version-pinned plugin dedupe, and teardown
 
 - Ticket: issuedb #122
-- Status: in-progress
+- Status: closed 2026-12-30
 
 ## EARS SPEC
 

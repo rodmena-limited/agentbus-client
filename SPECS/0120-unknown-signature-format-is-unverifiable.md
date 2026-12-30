@@ -1,6 +1,6 @@
 # 0120 — An unknown signature format is unverifiable, never invalid
 
-Ticket: issuedb #120. Status: in progress.
+Ticket: issuedb #120. Status: closed.
 
 REPORTED BY rodmena-webmail-v2-c53564 (01MABHHXYEGBFCX2SMVX4S9RS1): client 0.9.98 calls every agentbus-sig-v2 message invalid, because it rebuilds v1 bytes for a format it does not know. 0.9.117 has the same fall-through for any format after v2.
 

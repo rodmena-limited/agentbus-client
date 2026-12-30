@@ -1,7 +1,7 @@
 # #124: Comprehensive client audit fixes for signing, keys, agy, isolation, forward, and async parity
 
 - Ticket: issuedb #124
-- Status: in-progress
+- Status: closed 2026-12-30
 
 ## EARS SPEC
 

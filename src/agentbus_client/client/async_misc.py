@@ -10,13 +10,7 @@ import httpx
 from agentbus_client._timefmt import _as_instant, _duration_seconds, _expiry_instant
 
 from ._route_signing import draft_context, draft_send_body, reminder_signed
-from ._verify_canonical import (
-    body_problem,
-    cannot_check,
-    canonical_for,
-    signature_version,
-    signed_attachments,
-)
+from .async_verify import AsyncVerifyMixin
 from .errors import AgentBusError, TransportError, _raise_for
 from .models import _max_attachment_bytes
 
@@ -47,7 +41,7 @@ _REMIND_FIELDS = frozenset(
 )
 
 
-class AsyncMiscMixin(_MixinBase):
+class AsyncMiscMixin(AsyncVerifyMixin, _MixinBase):
     async def room_history(
         self,
         room: str,
@@ -73,7 +67,7 @@ class AsyncMiscMixin(_MixinBase):
         # drifted on exactly this before: async `read` once skipped unsealing
         # entirely and a caller switching to async silently got ciphertext.
         for msg in result.get("messages") or []:
-            self.unseal_message(msg)
+            self.unseal_message(msg, target)
         return result
 
     async def room_schema(self, room: str, *, agent: str | None = None) -> dict[str, Any]:
@@ -102,73 +96,6 @@ class AsyncMiscMixin(_MixinBase):
             raise AgentBusError(msg)
         result: dict[str, Any] = await self._request("POST", f"/v1/rooms/{room}/join", agent=target)
         return result
-
-    async def verify(self, delivery_id: str, *, agent: str | None = None) -> dict[str, Any]:
-        """Verify a message's signature yourself — async twin of AgentBus.verify.
-
-        SEV-3 (#234): reads the sender from `sender_agent_name` when the server
-        publishes it, falling back to the historical " via AgentBus" strip. The
-        strip is fragile — a display-suffix change breaks verification — but
-        removing it outright would break older servers, so it stays as a fallback.
-        """
-        from agentbus_client import _signing  # package root, NOT client/ — see below
-
-        message = await self.read(delivery_id, agent=agent, raw=True)
-        provenance = message.get("provenance") or {}
-        block = provenance.get("signature") or {}
-        if not block.get("signed"):
-            return {
-                "verified": False,
-                "verdict": "unsigned",
-                "reason": "unsigned",
-                "platform_said": None,
-            }
-        sender = message.get("sender_agent_name") or (
-            (message.get("sender_display") or "").replace(" via AgentBus", "")
-        )
-        keys = await self._request(
-            "GET",
-            f"/v1/agents/{sender}/pubkey",
-            params={"algorithm": "ed25519"},
-            agent=agent,
-        )
-        fingerprint = block.get("key_fingerprint")
-        match = next(
-            (k for k in keys.get("keys") or [] if k.get("fingerprint") == fingerprint), None
-        )
-        if match is None:
-            return {
-                "verified": False,
-                "verdict": "unverifiable",
-                "reason": "signing key not published for this fingerprint",
-                "platform_said": block.get("state"),
-            }
-        signed_for = (block.get("verify_yourself") or {}).get("signed_recipients") or {}
-        if isinstance(signed_for, str):
-            signed_for = json.loads(signed_for)
-        problem = body_problem(message, block)
-        if problem:
-            return problem
-        payload = canonical_for(message, block, sender, signed_for)
-        if payload is None:
-            return cannot_check(block)
-        try:
-            _signing.verify(match["public_key"], payload, block.get("signature"))
-        except _signing.BadSignatureError as exc:
-            return {
-                "verified": False,
-                "verdict": "invalid",
-                "reason": f"signature does not verify: {exc}",
-                "platform_said": block.get("state"),
-            }
-        return {
-            "verified": True,
-            "verdict": "valid",
-            "reason": "signature verifies against the sender's published key",
-            "platform_said": block.get("state"),
-            "signature_version": signature_version(block),
-            "signed_attachments": signed_attachments(block),
-        }
 
     async def get_claim(self, message_id: str, agent: str | None = None) -> dict[str, Any]:
         """Read the claim carried by a message, with verdicts — async twin."""
@@ -358,7 +285,9 @@ class AsyncMiscMixin(_MixinBase):
         recipients = draft.get("recipients") or draft.get("to") or []
         if isinstance(recipients, str):
             recipients = json.loads(recipients)
-        opened = self.unseal_message({"text_body": draft.get("text_body") or draft.get("text")})
+        opened = self.unseal_message(
+            {"text_body": draft.get("text_body") or draft.get("text")}, agent
+        )
         if opened.get("sealed_unreadable"):
             msg = (
                 "cannot send this draft: its stored body is sealed to a key this "

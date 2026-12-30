@@ -93,14 +93,14 @@ def test_ack_sends_each_id_and_prints_each(
     assert given[0].command == "ack"
 
 
-def test_ack_json_flag_keeps_plain_confirmation(
+def test_ack_json_flag_emits_json_confirmation(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     bus = _Bus()
     _install(monkeypatch, bus)
     assert cli.main(["ack", "--json", "01AAA"]) == 0
     assert bus.calls == [("ack", ("01AAA",), {})]
-    assert capsys.readouterr().out == "acked 01AAA\n"
+    assert json.loads(capsys.readouterr().out) == {"acked": ["01AAA"]}
 
 
 def test_labels_forwards_id_add_and_remove(

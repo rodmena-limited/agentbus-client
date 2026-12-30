@@ -47,7 +47,7 @@ def main() -> int:
             def read(self, d: Any) -> dict[str, Any]:
                 return {"attachments": [{"filename": "../outside/PWNED.txt", "size": 5}]}
 
-            def attachment(self, d: Any, i: Any) -> bytes:
+            def attachment(self, d: Any, i: Any, expect_sha256: str | None = None) -> bytes:
                 return b"PWNED"
 
         import argparse

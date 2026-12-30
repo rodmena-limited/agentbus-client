@@ -48,6 +48,11 @@ _WORKSPACE_NOTE = (
 )
 
 
+def _is_full_plugin_stop(command: str) -> bool:
+    tokens = command.split()
+    return "scripts/hook.mjs" in command and "stop" in tokens
+
+
 def _hook_command(plugin_dir: Path) -> tuple[str | None, str | None]:
     """The binary hooks.json names for the Stop lane, and why it is unusable."""
     hooks_path = plugin_dir / "hooks.json"
@@ -59,12 +64,17 @@ def _hook_command(plugin_dir: Path) -> tuple[str | None, str | None]:
         return None, f"{hooks_path} is not readable JSON ({exc})"
     if not isinstance(hooks, dict):
         return None, f"{hooks_path} does not hold a JSON object. Fix it, then re-run this check."
+    full_cmd: str | None = None
     for block in hooks.values():
         handlers = block.get("Stop") if isinstance(block, dict) else None
         for handler in handlers if isinstance(handlers, list) else []:
             command = str(handler.get("command", "")) if isinstance(handler, dict) else ""
-            if "agy-stop" in command:
+            if _is_full_plugin_stop(command):
+                full_cmd = command
+            elif "agy-stop" in command:
                 return command, None
+    if full_cmd is not None:
+        return full_cmd, None
     return None, "hooks.json carries no agy-stop Stop handler — run `agentbus setup agy`"
 
 
@@ -127,7 +137,9 @@ def _check_resolved_agent(agent: str, root: Path, failures: list[str]) -> str | 
     return resolved
 
 
-def _run_hook(command: str, root: Path) -> subprocess.CompletedProcess[str] | None:
+def _run_hook(
+    command: str, root: Path, plugin_dir: Path | None = None
+) -> subprocess.CompletedProcess[str] | None:
     # THE PROBE. Everything above inspects what we wrote; this observes what the
     # hook does when agy runs it. AGENTBUS_REWAKE_WINDOW=0 keeps it to one
     # deterministic pass, and a temp ledger keeps the production one untouched —
@@ -140,6 +152,7 @@ def _run_hook(command: str, root: Path) -> subprocess.CompletedProcess[str] | No
         env = {
             **_os.environ,
             "AGENTBUS_REWAKE_WINDOW": "0",
+            "AGENTBUS_AGY_STOP_WINDOW": "0",
             "AGENTBUS_REWAKE_STATE": ledger.name,
         }
         try:
@@ -150,6 +163,7 @@ def _run_hook(command: str, root: Path) -> subprocess.CompletedProcess[str] | No
                 text=True,
                 timeout=45,
                 env=env,
+                cwd=str(plugin_dir) if plugin_dir and plugin_dir.is_dir() else None,
                 check=False,
             )
         except (OSError, subprocess.SubprocessError) as exc:
@@ -192,6 +206,8 @@ def doctor_wake_agy(agent: str, root: Path) -> int:
         _say(f"  [FAIL] {why}")
         return 1
 
+    if _is_full_plugin_stop(command):
+        _say(f"  [ok] full agy-agentbus-plugin hooks detected ({command})")
     _check_hook_binary(command, failures)
 
     if not agy_is_wired(root):
@@ -204,7 +220,7 @@ def doctor_wake_agy(agent: str, root: Path) -> int:
 
     resolved = _check_resolved_agent(agent, root, failures)
 
-    proc = _run_hook(command, root)
+    proc = _run_hook(command, root, plugin_dir)
     if proc is None:
         return 1
 

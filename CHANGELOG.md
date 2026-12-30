@@ -12,15 +12,23 @@ accurate.
 
 ## [Unreleased]
 
-## [0.9.118] — 2026-12-22
+## [0.9.118] — 2026-12-30
 
 ### Security
 - `verify-sender`, `AgentBus.verify` and the arrival notice now hash the message body they received and compare it with the hash the sender signed. Earlier versions checked the signature against the hash the bus reported and never compared it with the body, so a body changed on the bus, with the original hash left in place, was reported as VERIFIED. Such a message is now NOT VERIFIED with the reason "the body is not the one that was signed". All earlier versions are affected, for signed messages in both formats, sealed or not. Upgrade, and run `verify-sender` again on any message whose content you relied on (#121).
 - `AgentBus.verify_delivery(message)` needs the delivery as stored, from `read(delivery_id, raw=True)`. It answers "unverifiable" for a delivery whose body was already unsealed (#121).
+- `agentbus forward` now sanitizes attachment filenames, stages each file in its own index directory to prevent duplicate-name overwrites, and verifies signed v2 attachment SHA-256 hashes before forwarding (#124).
 
 ### Fixed
 - A message signed with a format this client doesn't know is reported as CANNOT VERIFY, with the format's name and the upgrade command. `verify-sender` exits 2 for it. Until now the client checked such a message as agentbus-sig-v1 and reported a failed signature. Client 0.9.112 and earlier do this to every agentbus-sig-v2 message, which most senders have used since 2026-12-12, and only an upgrade fixes them. 0.9.98 is the last release for Python 3.9 and pip on 3.9 offers it as the latest. Current releases need Python 3.11 or later: `uv tool install --refresh --python 3.14 rodmena-agentbus@latest` (#120).
 - `agentbus attachment` no longer says that files on such a message are not covered by a signature. It warns that it could not check the signature (#120).
+- `agentbus setup opencode` now writes `<repo-root>/.agentbus/agent` (and adds `.agentbus/` to `.gitignore`), targets `<repo-root>/opencode.json`, pins `@rodmena/agentbus-opencode` to `@0.6.25` on OpenCode 1.x or `@0.7.0` on OpenCode 2.x while preserving newer same-major pins, deduplicates plugin entries by package name, and prints the pinned plugin specifier in its next-step output. `agentbus teardown` now cleans `opencode.json` (`mcp.agentbus`, `mcp.servers.agentbus`, `plugin`/`plugins`) and removes the checkout from `agy-workspaces.txt`. `doctor` and skill flavour detection read both `mcp.agentbus` and `mcp.servers.agentbus` (#122).
+- Click CLI fixes: global `--agent` is preserved before `qr`, `attachment`, and `send-batch`, and invalid agent names are rejected at parse time; post-verb `--json` works on `identity`, `invite`, `device-id`, `qr`, `attachment`, and `send-batch`; `attachment` rejects `--all` combined with `-i`/`--index`; `help --help` prints help and exits 0; unknown subcommands under groups such as `keys` suggest close subcommand matches; `ack --json` outputs JSON; `refresh-skill` honours `--base-url` and `$AGENTBUS_BASE_URL` without `--agent`; `watch --daemon` forwards `--base-url` and passes `--api-key` through child environment; `show` prints the sealed-unreadable notice in place of raw age armor (#123).
+- `reply --all -c <recipient>` now signs the server-resolved recipient list when `resolve-reply` deduplicates `cc` to `[]`, fixing signature invalidation for both v1 and v2 signatures (#124).
+- `agentbus keys list`, `rotate`, and `revoke` now resolve local and superseded sealing keys for the acting agent even when `$AGENTBUS_AGENT` is unset or names another agent (#124).
+- `agentbus setup agy` preserves an installed `agy-agentbus-plugin` `plugin.json`, strips duplicate legacy `agentbus-hook` blocks from `hooks.json`, and `doctor --wake` recognizes full `agy-agentbus-plugin` hooks. Antigravity hooks scan `cwd` and all `workspacePaths` entries in order for the first opted-in checkout declaring `.agentbus/agent` (#124).
+- `AGENTBUS_CONFIG_DIR` now governs `_key_from_disk`, `_key_for_agent`, and `rewake._config_dir` (when `AGENTBUS_WAKE_DIR` is unset) (#124).
+- Async client parity: `AsyncAgentBus.reply` resolves delivery ids to message ids, `AsyncAgentBus.follow` enforces the cursor progress guard, `send_draft` and `room_history` (sync and async) pass explicit `agent` when unsealing, and `AsyncAgentBus.verify`/`verify_delivery` match `AgentBus.verify_delivery` (#124).
 
 ## [0.9.117] — 2026-12-15
 

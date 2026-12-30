@@ -30,6 +30,8 @@ def cmd_inbox_cli() -> None: ...
     "attachment",
     _read.cmd_attachment,
     help="write an attachment from a delivery to disk (send -a is the other half)",
+    common=True,
+    exclusive=[("all", "index")],
 )
 @argument("delivery_id", help="the delivery holding the attachment")
 @click.option("-i", "--index", "index", default=0, type=int, help="which attachment (default 0)")
@@ -47,7 +49,6 @@ def cmd_inbox_cli() -> None: ...
     ),
 )
 @click.option("--force", "force", is_flag=True, help="overwrite an existing file")
-@click.option("--agent", "agent", help="acting agent (may also precede the subcommand)")
 def cmd_attachment_cli() -> None: ...
 
 

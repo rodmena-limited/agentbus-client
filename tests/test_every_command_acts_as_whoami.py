@@ -168,7 +168,7 @@ def test_keys_uses_the_agent_whoami_reports(
         return 0
 
     monkeypatch.setattr(_keys, "_keys_list", _record)
-    monkeypatch.setattr(_keys, "_this_machines_fingerprint", lambda: None)
+    monkeypatch.setattr(_keys, "_this_machines_fingerprint", lambda _agent=None: None)
     rc, _out, err = _run(["keys", "list"])
     assert rc == 0, err
     assert seen == ["bound-one"]

@@ -55,6 +55,19 @@ PLUGIN_VERSION = 1
 PLUGIN_VERSION_FILENAME = ".agentbus-plugin-version"
 
 
+def is_full_agy_plugin(plugin_dir: Path, manifest: dict[str, Any] | None = None) -> bool:
+    """True when `plugin_dir` holds the standalone `agy-agentbus-plugin` install (#124).
+
+    `agy-agentbus-plugin` ships its own `scripts/hook.mjs` entrypoint and a
+    richer `plugin.json` carrying `version`/`author`/`repository`. `setup agy`
+    must preserve that plugin instead of overwriting its manifest or appending
+    duplicate legacy `agentbus-hook` Stop/PreInvocation blocks.
+    """
+    if (plugin_dir / "scripts" / "hook.mjs").is_file():
+        return True
+    return isinstance(manifest, dict) and "version" in manifest
+
+
 def plugin_manifest() -> dict[str, Any]:
     """`plugin.json` — the marker that makes the directory a plugin.
 

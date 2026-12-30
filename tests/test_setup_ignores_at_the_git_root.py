@@ -91,7 +91,7 @@ def test_opencode_config_is_ignored_when_setup_runs_at_the_root(
     assert _ignored(repo, "opencode.json") is True
 
 
-def test_opencode_setup_keeps_the_config_in_the_working_directory_and_ignores_it(
+def test_opencode_setup_writes_config_and_identity_at_git_root_and_ignores_them(
     repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.chdir(repo / "pkg")
@@ -101,8 +101,11 @@ def test_opencode_setup_keeps_the_config_in_the_working_directory_and_ignores_it
     monkeypatch.setattr(_opencode_setup, "_install_opencode_skill", lambda base_url, report: None)
     rc = _opencode_setup._setup_opencode(argparse.Namespace(base_url="https://example.invalid"))
     assert rc == 0
-    assert (repo / "pkg" / "opencode.json").exists()
-    assert _ignored(repo, "pkg/opencode.json") is True
+    assert (repo / "opencode.json").exists()
+    assert not (repo / "pkg" / "opencode.json").exists()
+    assert (repo / ".agentbus" / "agent").read_text().strip() == "alpha"
+    assert _ignored(repo, "opencode.json") is True
+    assert _ignored(repo, ".agentbus/agent") is True
 
 
 def test_a_linked_worktree_keeps_its_ignore_entries_at_its_own_root(

@@ -182,8 +182,10 @@ def cmd_refresh_skill(args: argparse.Namespace) -> int:
     """
     from agentbus_client import onboarding as _onboarding
 
+    from ._parser import _base_url
+
     bus = _common._bus(args) if getattr(args, "agent", None) else None
-    base_url = bus.base_url if bus else "https://agentbus.rodmena.co.uk"
+    base_url = bus.base_url if bus else _base_url(args)
     state, detail = _onboarding.refresh_skill(base_url=base_url)
     if args.json:
         _print({"state": state, "detail": detail}, as_json=True)

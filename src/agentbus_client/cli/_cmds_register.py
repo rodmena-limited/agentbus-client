@@ -13,6 +13,7 @@ from ._app import argument, verb
         "mint a one-time join token so a NEW agent can register itself (operator;"
         " needs an unbound full/admin key)"
     ),
+    json_flag=True,
 )
 @click.option("--role", "role", help="role recorded on the agent it creates")
 @click.option(
@@ -96,19 +97,28 @@ def cmd_join_cli() -> None: ...
 def cmd_register_cli() -> None: ...
 
 
-@verb("identity", _identity_cmd.cmd_identity, help="show this session's derived identity")
+@verb(
+    "identity",
+    _identity_cmd.cmd_identity,
+    help="show this session's derived identity",
+    json_flag=True,
+)
 @click.option(
     "--workdir", "workdir", help="directory to derive the identity for (default: the current one)"
 )
 def cmd_identity_cli() -> None: ...
 
 
-@verb("device-id", _register.cmd_device_id, help="print this machine's stable device id")
+@verb(
+    "device-id",
+    _register.cmd_device_id,
+    help="print this machine's stable device id",
+    json_flag=True,
+)
 def cmd_device_id_cli() -> None: ...
 
 
-@verb("qr", _register.cmd_qr, help="print a scannable QR of this agent's address")
-@click.option("--agent", "agent", help="acting agent (may also precede the subcommand)")
+@verb("qr", _register.cmd_qr, help="print a scannable QR of this agent's address", common=True)
 def cmd_qr_cli() -> None: ...
 
 

@@ -79,7 +79,11 @@ def _is_transient_rewake_error(exc: BaseException) -> bool:
 
 def _config_dir() -> Path:
     root = os.environ.get("AGENTBUS_WAKE_DIR")
-    return Path(root) if root else Path.home() / ".config" / "agentbus"
+    if root:
+        return Path(root)
+    from .identity import config_dir
+
+    return config_dir()
 
 
 def _ledger_path(agent: str) -> Path:

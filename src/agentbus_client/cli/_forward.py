@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 import pathlib
 import sys
 import tempfile
@@ -12,7 +11,9 @@ from agentbus_client._renamed import renamed_notices
 from agentbus_client.client import AgentBusError
 
 from . import _common
+from ._attachment_check import signed_hashes
 from ._common import _print
+from ._read import _safe_attachment_name
 
 if TYPE_CHECKING:
     import argparse
@@ -88,22 +89,31 @@ def cmd_forward(args: argparse.Namespace) -> int:
     # exist in RAM at a time; the base64/send layer is unchanged, so a further
     # improvement will come with a streaming send API on the server side.
     originals = original.get("attachments") or []
+    expected = signed_hashes(bus, delivery_id, original) if originals else {}
     #
     # A TEMP DIRECTORY, not NamedTemporaryFile, so the ORIGINAL FILENAME
     # survives. NamedTemporaryFile only offers a suffix, which produced
     # `tmp8siwctcn-report.pdf` on the forwarded copy — the recipient sees a
     # mangled name and cannot tell it from the sender's own sloppiness. The
-    # attachment name is part of what is being forwarded.
+    # attachment name is part of what is being forwarded. Each index gets its
+    # own subdirectory so duplicate filenames cannot overwrite each other (#124).
     with tempfile.TemporaryDirectory() as tmpdir:
         paths: list[str] = []
         for index, meta in enumerate(originals):
             name = (meta or {}).get("filename") or f"attachment-{index}"
-            safe = os.path.basename(name) or "attachment"  # noqa: PTH119
-            path = pathlib.Path(tmpdir) / safe
+            safe = _safe_attachment_name(name, index)
+            slot = pathlib.Path(tmpdir) / str(index)
+            slot.mkdir()
+            path = slot / safe
             try:
                 # Fetch + write in one pass; the bytes are released as soon as
                 # the write returns, so peak RAM is one attachment, not N.
-                path.write_bytes(bus.attachment(delivery_id, index))
+                blob = (
+                    bus.attachment(delivery_id, index, expect_sha256=expected[index])
+                    if index in expected
+                    else bus.attachment(delivery_id, index)
+                )
+                path.write_bytes(blob)
             except AgentBusError as exc:
                 # REFUSE. Forwarding the text alone would quietly deliver less
                 # than the sender believes they sent.

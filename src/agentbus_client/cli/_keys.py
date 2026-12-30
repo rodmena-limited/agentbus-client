@@ -27,8 +27,8 @@ def _sealing_hostname() -> str:
         return "unknown"
 
 
-def _this_machines_fingerprint() -> str | None:
-    private = sealing.load_private_key()
+def _this_machines_fingerprint(agent: str | None = None) -> str | None:
+    private = sealing.load_private_key(agent)
     return sealing.fingerprint(sealing.public_from_private(private)) if private else None
 
 
@@ -224,10 +224,10 @@ def _keys_rotate(bus: AgentBus, args: argparse.Namespace, agent: str, mine: str 
     return 0
 
 
-def _superseded_fingerprints() -> set[str]:
+def _superseded_fingerprints(agent: str | None = None) -> set[str]:
     """Fingerprints whose PRIVATE half is still on this machine (#191).
 
-    Read from the filenames rotation writes (`sealing-<fp>.key.superseded`)
+    Read from the filenames rotation writes (`sealing-<agent>-<fp>.key.superseded`)
     rather than by deriving each public half, because the question being
     answered is "can this machine still open that mail", and the file existing
     is exactly that fact.
@@ -238,33 +238,18 @@ def _superseded_fingerprints() -> set[str]:
     try:
         from agentbus_client import sealing
 
-        directory = sealing.key_path().parent
-        # TAKE THE LAST HYPHENATED SEGMENT, NOT EVERYTHING AFTER "sealing-".
-        #
-        # Rotation writes `sealing-<agent>-<fingerprint>.key.superseded`, and the
-        # agent name itself contains hyphens. Stripping only the prefix left
-        # "bikeroom-freebsd-operato-b124c2-e3da2fdd83562a70", which never equals
-        # a bare fingerprint — so this set was ALWAYS empty in practice and
-        # `known_locally` was always False.
-        #
-        # The consequence was a warning that stated the opposite of the truth on
-        # the one path whose entire purpose is telling the caller what they are
-        # about to lose: `keys revoke` said "its private half is NOT on this
-        # machine ... every message sealed to it is ALREADY unreadable" while the
-        # .superseded file sat in that very directory and the mail decoded fine.
-        #
-        # Reported by bikeroom-freebsd-operato-b124c2, who checked the claim with
-        # `ls` and a real decode rather than believing the warning — and who
-        # noted they would not trust the check in EITHER direction until it was
-        # fixed. That was the right call: a false "present" would be worse still,
-        # leaving someone to revoke believing old mail was safe.
-        #
-        # A fingerprint is hex, so the trailing segment is unambiguous even
-        # though the agent name is not.
+        directory = sealing.key_path(agent).parent
         found: set[str] = set()
-        for path in directory.glob("sealing-*.key.superseded"):
-            stem = path.name.removeprefix("sealing-").removesuffix(".key.superseded")
-            found.add(stem.rsplit("-", 1)[-1])
+        if agent:
+            prefix = f"sealing-{sealing._agent_slug(agent)}-"
+            for path in directory.glob(f"{prefix}*.key.superseded"):
+                stem = path.name.removeprefix(prefix).removesuffix(".key.superseded")
+                if stem:
+                    found.add(stem)
+        else:
+            for path in directory.glob("sealing-*.key.superseded"):
+                stem = path.name.removeprefix("sealing-").removesuffix(".key.superseded")
+                found.add(stem.rsplit("-", 1)[-1])
     except Exception:  # noqa: BLE001
         return set()
     return found
@@ -327,7 +312,7 @@ def _keys_revoke(bus: AgentBus, args: argparse.Namespace, agent: str, mine: str 
     Non-interactive callers are not blocked, they are required to say --yes,
     which is the same bar with the prompt removed.
     """
-    superseded_here = _superseded_fingerprints()
+    superseded_here = _superseded_fingerprints(agent)
     known_locally = args.fingerprint == mine or args.fingerprint in superseded_here
 
     if args.fingerprint == mine:
@@ -456,4 +441,4 @@ def cmd_keys(args: argparse.Namespace) -> int:
         "rotate": _keys_rotate,
         "revoke": _keys_revoke,
         "sign": _keys_sign,
-    }[args.keys_action](bus, args, str(agent), _this_machines_fingerprint())
+    }[args.keys_action](bus, args, str(agent), _this_machines_fingerprint(str(agent)))

@@ -34,6 +34,22 @@ def attachment_digests(items: list[dict[str, Any]]) -> list[tuple[str, str]]:
     return digests
 
 
+def resolved_list(over: dict[str, Any], payload: dict[str, Any], key: str) -> list[str]:
+    """Return `over[key]` when explicitly present and not None, else `payload.get(key)`.
+
+    Preserves explicit empty lists such as `over["cc"] == []` when the server's
+    reply resolver deduplicates a cc recipient that is already in `to` (#124).
+    """
+    val = over[key] if key in over and over[key] is not None else payload.get(key)
+    return list(val or [])
+
+
+def resolved_str(over: dict[str, Any], payload: dict[str, Any], key: str) -> str | None:
+    """Return `over[key]` when explicitly present and not None, else `payload.get(key)`."""
+    val = over[key] if key in over and over[key] is not None else payload.get(key)
+    return None if val is None else str(val)
+
+
 def sign_fields(
     private: str,
     payload: dict[str, Any],
@@ -49,9 +65,9 @@ def sign_fields(
     body = payload.get("text") or ""
     canonical = _signing.canonical_bytes_v2(
         sender=sender,
-        to=list(over.get("to") or payload.get("to") or []),
-        cc=list(over.get("cc") or payload.get("cc") or []),
-        subject=over.get("subject") or payload.get("subject"),
+        to=resolved_list(over, payload, "to"),
+        cc=resolved_list(over, payload, "cc"),
+        subject=resolved_str(over, payload, "subject"),
         priority=payload.get("priority") or "normal",
         thread=context.get("thread"),
         in_reply_to=context.get("in_reply_to"),

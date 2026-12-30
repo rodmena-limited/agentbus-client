@@ -191,7 +191,7 @@ def _report_opencode_fallback(lines: list[str], base_url: str | None) -> None:
                     f"opencode {name}: NOT CHECKED — could not parse it ({type(exc).__name__})"
                 )
                 break
-            entry = (data.get("mcp") or {}).get("agentbus")
+            entry = _opencode_mcp_entry(data) if isinstance(data, dict) else None
             if entry:
                 header = (entry.get("headers") or {}).get("Authorization") or ""
                 scope = _scope_of_bearer(header, base_url)
@@ -199,6 +199,21 @@ def _report_opencode_fallback(lines: list[str], base_url: str | None) -> None:
             break
     except Exception:  # noqa: BLE001, S110
         pass
+
+
+def _opencode_mcp_entry(data: dict[str, Any]) -> dict[str, Any] | None:
+    mcp = data.get("mcp")
+    if not isinstance(mcp, dict):
+        return None
+    flat = mcp.get("agentbus")
+    if isinstance(flat, dict):
+        return flat
+    servers = mcp.get("servers")
+    if isinstance(servers, dict):
+        nested = servers.get("agentbus")
+        if isinstance(nested, dict):
+            return nested
+    return None
 
 
 def _drop_trailing_comma(out: list[str]) -> None:

@@ -371,7 +371,11 @@ def _print_envelope(args: argparse.Namespace, delivery: dict[str, Any]) -> None:
 
 def _print_content(delivery: dict[str, Any]) -> None:
     print()
-    print(delivery.get("text_body") or "(no text body)")
+    unreadable = delivery.get("sealed_unreadable")
+    if unreadable:
+        print(f"(sealed — cannot read on this machine: {unreadable})")
+    else:
+        print(delivery.get("text_body") or "(no text body)")
     # #212: THE STRUCTURED HALF OF THE MESSAGE. A room can require a payload
     # validated against a schema, and printing only the prose meant the part the
     # sender was FORCED to get right was the part the reader never saw. Printed
@@ -477,9 +481,14 @@ def cmd_show(args: argparse.Namespace) -> int:
 
 def cmd_ack(args: argparse.Namespace) -> int:
     bus = _common._bus(args)
+    acked: list[str] = []
     for delivery_id in args.delivery_ids:
         bus.ack(delivery_id)
-        print(f"acked {delivery_id}")
+        acked.append(delivery_id)
+        if not args.json:
+            print(f"acked {delivery_id}")
+    if args.json:
+        _print({"acked": acked}, as_json=True)
     return 0
 
 

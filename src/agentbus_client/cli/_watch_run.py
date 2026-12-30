@@ -78,7 +78,10 @@ def _coalesced(
 
 
 def _daemon_argv(args: argparse.Namespace, agent: str) -> list[str]:
-    argv = [sys.executable, "-m", "agentbus_client.cli", "watch", "--agent", agent]
+    argv = [sys.executable, "-m", "agentbus_client.cli"]
+    if getattr(args, "base_url", None):
+        argv += ["--base-url", str(args.base_url)]
+    argv += ["watch", "--agent", agent]
     for flag in ("exec", "append", "state"):
         value = getattr(args, flag, None)
         if value:
@@ -101,12 +104,18 @@ def _daemon_argv(args: argparse.Namespace, agent: str) -> list[str]:
 
 def _start_daemon(args: argparse.Namespace, agent: str, state_key: str, log_path: Path) -> None:
     argv = _daemon_argv(args, agent)
+    env: dict[str, str] | None = None
+    api_key = getattr(args, "api_key", None)
+    if api_key:
+        env = dict(os.environ)
+        env["AGENTBUS_API_KEY"] = str(api_key)
     with log_path.open("ab", buffering=0) as log:
         proc = subprocess.Popen(
             argv,
             stdout=log,
             stderr=log,
             stdin=subprocess.DEVNULL,
+            env=env,
             start_new_session=True,  # own session+process group: survives SIGHUP
         )
     _watch_pidfile(agent, state_key).write_text(str(proc.pid))

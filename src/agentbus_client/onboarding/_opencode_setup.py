@@ -35,14 +35,21 @@ from ._agy_setup import _setup_agy, teardown_agy_machine
 from ._atomic_write import _dump_json
 from ._claude_setup import _setup_claude
 from ._credentials import doctor_credential_scope
-from ._identity import _agent_key
+from ._identity import _agent_key, _write_worktree_identity
+from ._opencode_plugin import (
+    detect_opencode_major,
+    normalize_plugin_list,
+    resolve_plugin_spec,
+    teardown_opencode_config,
+)
 from ._paths import (
-    OPENCODE_PLUGIN_NPM,
     _config_dir,
     _git_root_or_none,
     _keys_dir,
     _load_json,
     _say,
+    agy_unmark_wired,
+    agy_wired_workspaces,
     canonical_harness,
 )
 from ._provision import _provision_project_agent
@@ -89,23 +96,35 @@ def _merge_mcp_entry(oc_data: dict[str, Any], key_for_mcp: str | None, mcp_url: 
 
 def _reference_plugin(
     oc_path: Path, oc_data: dict[str, Any], key_for_mcp: str | None, report: list[str]
-) -> None:
-    # 5. Plugin reference in the project's plugin array. The project file is
-    #    merged over the global one, so a project-level plugin array ADDS to the
-    #    global plugins — it does not replace them. Dedupe so re-runs converge.
-    plugins = oc_data.setdefault("plugin", [])
-    if not isinstance(plugins, list):
-        plugins = [plugins] if isinstance(plugins, str) else []
-        oc_data["plugin"] = plugins
-    if OPENCODE_PLUGIN_NPM not in plugins:
-        plugins.append(OPENCODE_PLUGIN_NPM)
+) -> str:
+    # 5. Plugin reference in the project's plugin array. Normalize and dedupe by
+    #    npm package name so pinned and unpinned copies converge to a single
+    #    version compatible with the detected opencode major (#122).
+    raw_plugins = oc_data.get("plugin")
+    if isinstance(raw_plugins, list):
+        plugins = list(raw_plugins)
+    elif isinstance(raw_plugins, str):
+        plugins = [raw_plugins]
+    else:
+        plugins = []
+
+    major = detect_opencode_major()
+    target_spec, warning = resolve_plugin_spec(plugins, major)
+    normalized, changed = normalize_plugin_list(plugins, target_spec)
+    was_non_list = not isinstance(raw_plugins, list)
+
+    if changed or was_non_list:
+        oc_data["plugin"] = normalized
         _dump_json(oc_path, oc_data, private=bool(key_for_mcp))
         report.append(
-            f"plugin: {oc_path} -> {OPENCODE_PLUGIN_NPM} "
+            f"plugin: {oc_path} -> {target_spec} "
             "(installed via `opencode plugin <name>` the first time)"
         )
     else:
-        report.append(f"plugin: {OPENCODE_PLUGIN_NPM} (already referenced)")
+        report.append(f"plugin: {target_spec} (already referenced)")
+    if warning:
+        report.append(f"plugin: WARNING — {warning}")
+    return target_spec
 
 
 def _ignore_opencode_json(report: list[str]) -> None:
@@ -196,7 +215,8 @@ def _setup_opencode(args: argparse.Namespace) -> int:
     """
     report: list[str] = []
     base_url = args.base_url
-    oc_path = Path.cwd() / "opencode.json"
+    root = _git_root_or_none() or Path.cwd()
+    oc_path = root / "opencode.json"
     oc_data = _load_json(oc_path) if oc_path.exists() else {}
     _refuse_unusable_config(oc_path, oc_data)
 
@@ -204,6 +224,7 @@ def _setup_opencode(args: argparse.Namespace) -> int:
     name = _provision_project_agent(args, report, "opencode")
     if name is None:
         return 1
+    _write_worktree_identity(name, report)
 
     # 4. Project-level opencode.json — merge, never replace. A foreign project
     #    config (MCP servers, provider blocks) must survive byte-for-byte, the
@@ -222,7 +243,7 @@ def _setup_opencode(args: argparse.Namespace) -> int:
         with contextlib.suppress(OSError):
             oc_path.chmod(stat.S_IRUSR | stat.S_IWUSR)
 
-    _reference_plugin(oc_path, oc_data, key_for_mcp, report)
+    plugin_spec = _reference_plugin(oc_path, oc_data, key_for_mcp, report)
     _ignore_opencode_json(report)
 
     # 6. The plugin binary/client. opencode plugins run in Bun and shell out to
@@ -243,7 +264,7 @@ def _setup_opencode(args: argparse.Namespace) -> int:
         _say(f"  {line}")
     _say("")
     _say(
-        "Next: `opencode plugin @rodmena/agentbus-opencode` once (the "
+        f"Next: `opencode plugin {plugin_spec}` once (the "
         "package), then restart the opencode session."
     )
     return 0 if keys_ok else 1
@@ -341,6 +362,9 @@ def cmd_teardown(args: argparse.Namespace) -> int:
         removed.append(f"{agentbus_dir}/")
     if _settings_agent(local):
         _drop_settings_identity(local, local_path, removed)
+    teardown_opencode_config(root, removed)
+    if agy_unmark_wired(root):
+        removed.append(f"{agy_wired_workspaces()} (removed {root.resolve()})")
 
     if getattr(args, "purge_key", False) and agent:
         _purge_agent_keys(agent, removed)

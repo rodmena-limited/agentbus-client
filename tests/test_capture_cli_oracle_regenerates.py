@@ -32,8 +32,14 @@ FIXTURES = Path(__file__).parent / "fixtures"
 SCRIPT = FIXTURES / "capture_cli_oracle.py"
 CHECKED_IN = FIXTURES / "cli_argparse_oracle_0_9_94.json"
 FLAGS_ADDED_AFTER_0_9_94 = {
+    "attachment": {"--json"},
+    "device-id": {"--json"},
     "drafts": {"--delete"},
+    "identity": {"--json"},
+    "invite": {"--json"},
+    "qr": {"--json"},
     "send": {"--allow-empty"},
+    "send-batch": {"--json"},
     "reply": {"--allow-empty"},
     "reminds": {"--limit", "--cursor", "--all-pages", "--envelope"},
 }
@@ -98,7 +104,13 @@ def test_every_oracle_case_is_generated_again(regenerated: dict[str, Any]) -> No
 
 def test_the_outcomes_differ_only_by_the_documented_deltas(regenerated: dict[str, Any]) -> None:
     fresh = _by_argv(regenerated["cases"])
-    kinds = {"abbreviation": 0, "no-verb": 0}
+    kinds = {
+        "abbreviation": 0,
+        "no-verb": 0,
+        "agent-clobber-fix": 0,
+        "post-verb-json": 0,
+        "attachment-all-index-exclusive": 0,
+    }
     for argv, case in _by_argv(ORACLE["cases"]).items():
         if argv not in fresh:
             continue
@@ -106,10 +118,28 @@ def test_the_outcomes_differ_only_by_the_documented_deltas(regenerated: dict[str
         if kind is None:
             assert _without_later_fields(_outcome(fresh[argv])) == _outcome(case), argv
             continue
-        assert fresh[argv].get("exit") == (2 if kind == "abbreviation" else 0), argv
+        if kind in {"abbreviation", "attachment-all-index-exclusive"}:
+            assert fresh[argv].get("exit") == 2, argv
+        elif kind == "no-verb":
+            assert fresh[argv].get("exit") == 0, argv
+        elif kind == "agent-clobber-fix":
+            if "namespace" in case:
+                expected = dict(case["namespace"])
+                expected["agent"] = argv[argv.index("--agent") + 1]
+                assert _without_later_fields(_outcome(fresh[argv])) == {"namespace": expected}, argv
+            else:
+                assert _outcome(fresh[argv]) == _outcome(case), argv
+        elif kind == "post-verb-json":
+            got = _outcome(fresh[argv])
+            if "namespace" in got:
+                assert got["namespace"]["json"] is True, argv
+            else:
+                assert got == {"exit": 2}, argv
         kinds[kind] += 1
     assert kinds["no-verb"] == 2
     assert kinds["abbreviation"] > 0
+    assert kinds["agent-clobber-fix"] >= 3
+    assert kinds["post-verb-json"] >= 6
 
 
 def test_options_match_except_for_flags_added_since(regenerated: dict[str, Any]) -> None:

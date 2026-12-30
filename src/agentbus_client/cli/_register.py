@@ -14,10 +14,14 @@ if TYPE_CHECKING:
     import argparse
 
 
-def cmd_device_id(_args: argparse.Namespace) -> int:
+def cmd_device_id(args: argparse.Namespace) -> int:
     from agentbus_client import identity
 
-    print(identity.device_id())
+    dev = identity.device_id()
+    if getattr(args, "json", False):
+        _print({"device_id": dev}, as_json=True)
+    else:
+        print(dev)
     return 0
 
 

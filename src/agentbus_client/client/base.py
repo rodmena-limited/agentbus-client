@@ -6,7 +6,10 @@ import os
 import sys
 import threading as _threading
 import uuid
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 from agentbus_client import sealing
 
@@ -199,13 +202,15 @@ class _Base:
                 private, payload, over, sender=str(acting or ""), context=v2, required=required
             )
         try:
+            from ._sig_v2 import resolved_list, resolved_str
+
             signed["signature"] = _signing.sign(
                 private,
                 _signing.canonical_bytes(
                     sender=acting or "",
-                    to=list(over.get("to") or payload.get("to") or []),
-                    cc=list(over.get("cc") or payload.get("cc") or []),
-                    subject=over.get("subject") or payload.get("subject"),
+                    to=resolved_list(over, payload, "to"),
+                    cc=resolved_list(over, payload, "cc"),
+                    subject=resolved_str(over, payload, "subject"),
                     priority=payload.get("priority") or "normal",
                     body=payload.get("text"),
                 ),
@@ -431,9 +436,9 @@ def _key_from_disk(agent: str | None) -> str:
     Filenames go through sealing.bound_env_filename (REG-8/8b) so a hostile name
     cannot traverse out of keys/.
     """
-    from pathlib import Path
+    from agentbus_client.identity import config_dir
 
-    config = Path(os.path.expanduser("~")) / ".config" / "agentbus"  # noqa: PTH111
+    config = config_dir()
 
     def _read(path: Path) -> str:
         try:
@@ -445,9 +450,9 @@ def _key_from_disk(agent: str | None) -> str:
                     entry = entry.removeprefix("export ").strip()
                     name, sep, value = entry.partition("=")
                     if sep and name.strip() == "AGENTBUS_API_KEY":
-                        value = value.strip().strip("'\"")
-                        if value:
-                            return value
+                        cleaned = value.strip().strip("'\"")
+                        if cleaned:
+                            return str(cleaned)
         except OSError:
             return ""
         return ""

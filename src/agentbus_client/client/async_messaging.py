@@ -119,6 +119,7 @@ class AsyncMessagingMixin(_MixinBase):
         allow_empty: bool = False,
     ) -> dict[str, Any]:
         _refuse_empty_body(text, attachments=attachments, allow_empty=allow_empty)
+        message_id = await self._as_message_id(message_id, agent=agent)
         payload = {
             "text": text,
             "reply_all": reply_all,
@@ -197,9 +198,14 @@ class AsyncMessagingMixin(_MixinBase):
         """Async generator yielding deliveries as they arrive — async twin."""
         while True:
             batch = await self.inbox(cursor, wait=wait, agent=agent)
+            before = cursor
             for delivery in batch:
                 cursor = max(cursor, delivery.seq)
                 yield delivery
+            if batch and cursor <= before:
+                # Progress guard (issuedb #29, #124): parity with sync follow().
+                msg = f"inbox page of {len(batch)} did not advance the cursor past {before}"
+                raise AgentBusError(msg)
 
     async def read(
         self,
@@ -396,3 +402,11 @@ class AsyncMessagingMixin(_MixinBase):
         sealed["text"] = sealing.seal_for(payload["text"], [own_public])
         sealed["sealed"] = True
         return sealed
+
+    async def _as_message_id(self, ident: str, *, agent: str | None = None) -> str:
+        """Resolve a delivery id to its message id, or return `ident` unchanged (#124)."""
+        try:
+            delivery = await self.read(ident, agent=agent)
+        except AgentBusError:
+            return ident
+        return str(delivery.get("message_id") or ident)

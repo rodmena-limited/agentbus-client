@@ -114,6 +114,7 @@ def cmd_send_cli() -> None: ...
         "reuses sealing context + HTTP keep-alive, so throughput is bounded by "
         "network + server (not by ~600 ms process startup per invocation)."
     ),
+    common=True,
 )
 @click.option(
     "--stop-on-error",
@@ -124,7 +125,6 @@ def cmd_send_cli() -> None: ...
         " exit non-zero at the end)"
     ),
 )
-@click.option("--agent", "agent", help="acting agent (may also precede the subcommand)")
 def cmd_send_batch_cli() -> None: ...
 
 

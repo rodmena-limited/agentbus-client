@@ -96,6 +96,10 @@ def test_async_reply_refuses_before_any_request(monkeypatch: pytest.MonkeyPatch)
         posted.append(a[1])
         return {}
 
+    async def same_id(ident: str, agent: Any = None) -> str:
+        return ident
+
+    monkeypatch.setattr(bus, "_as_message_id", same_id)
     monkeypatch.setattr(bus, "_seal_if_needed", seal)
     monkeypatch.setattr(bus, "_sign_if_possible", lambda payload, agent, resolved, **_k: payload)
     monkeypatch.setattr(bus, "_request", request)

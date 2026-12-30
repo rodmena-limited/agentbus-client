@@ -89,25 +89,53 @@ def _payload() -> dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
-def _workspace(payload: dict[str, Any]) -> Path | None:
-    """`workspacePaths[0]`, accepted only if it is an existing absolute dir.
-
-    A relative or non-existent path is worse than none: it would silently
-    resolve identity against the wrong tree. Absent is honest; wrong is not.
-    """
-    paths = payload.get("workspacePaths")
-    if not isinstance(paths, list) or not paths:
-        return None
-    first = paths[0]
-    if not isinstance(first, str) or not first:
+def _existing_abs_dir(raw: object) -> Path | None:
+    if not isinstance(raw, str) or not raw:
         return None
     try:
-        candidate = Path(first)
+        candidate = Path(raw)
         if candidate.is_absolute() and candidate.is_dir():
             return candidate
     except (OSError, ValueError):
         return None
     return None
+
+
+def _workspaces(payload: dict[str, Any]) -> list[Path]:
+    """Existing absolute candidate dirs from `cwd` then `workspacePaths`, deduped (#124).
+
+    Checking `cwd` first and then every entry of `workspacePaths` in order lets
+    multi-workspace Antigravity sessions match an opted-in project even when it
+    is not at `workspacePaths[0]`. Never falls back to `os.getcwd()`, because
+    Antigravity runs hooks with the plugin directory as process cwd.
+    """
+    out: list[Path] = []
+    seen: set[str] = set()
+
+    def _push(raw: object) -> None:
+        candidate = _existing_abs_dir(raw)
+        if candidate is None:
+            return
+        try:
+            key = str(candidate.resolve())
+        except OSError:
+            key = str(candidate)
+        if key not in seen:
+            seen.add(key)
+            out.append(candidate)
+
+    _push(payload.get("cwd"))
+    paths = payload.get("workspacePaths")
+    if isinstance(paths, list):
+        for item in paths:
+            _push(item)
+    return out
+
+
+def _workspace(payload: dict[str, Any]) -> Path | None:
+    """First existing absolute directory in the payload, if any."""
+    candidates = _workspaces(payload)
+    return candidates[0] if candidates else None
 
 
 def _agent_for(payload: dict[str, Any]) -> str | None:
@@ -132,11 +160,12 @@ def _agent_for(payload: dict[str, Any]) -> str | None:
     successfully and received nothing. Nothing errored — it served the wrong
     identity, confidently.
 
-    So: the opt-in list gates, the workspace's own `.agentbus/agent` decides,
-    and the environment is only consulted when the workspace declares nothing.
+    So: the opt-in list gates, the first opted-in workspace's own
+    `.agentbus/agent` decides, and the environment is only consulted when no
+    payload was supplied.
     """
-    workspace = _workspace(payload)
-    if workspace is not None:
+    candidates = _workspaces(payload)
+    if candidates:
         from agentbus_client.onboarding._paths import agy_is_wired
 
         # THE OPT-IN CHECK IS NOT A FORMALITY. This plugin is machine-wide, so
@@ -144,11 +173,13 @@ def _agent_for(payload: dict[str, Any]) -> str | None:
         # `.agentbus/agent` already exists in every checkout wired for Claude
         # Code or opencode. Acting on that file alone would put a bus poll and a
         # foreground Stop pause into projects that never asked for agy.
-        if not agy_is_wired(workspace):
-            return None
-        declared = _read_declared_agent(workspace)
-        if declared:
-            return declared
+        for workspace in candidates:
+            if not agy_is_wired(workspace):
+                continue
+            declared = _read_declared_agent(workspace)
+            if declared:
+                return declared
+        return None
 
     # AN AGY PAYLOAD WITH NO USABLE WORKSPACE MUST NO-OP, NOT GUESS.
     #

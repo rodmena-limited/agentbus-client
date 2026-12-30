@@ -8,7 +8,6 @@ import os
 import re
 import subprocess
 import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from agentbus_client.client import AgentBus, AgentBusError
@@ -17,6 +16,7 @@ from agentbus_client.client.errors import TransportError
 if TYPE_CHECKING:
     import argparse
     import datetime as dt
+    from pathlib import Path
 
 _MAX_LITERAL_PATH = 4096
 
@@ -255,9 +255,10 @@ def _key_for_agent(agent: str) -> str | None:
     checkout's declared identity.
     """
     from agentbus_client import sealing
+    from agentbus_client.identity import config_dir
 
     with contextlib.suppress(OSError, ValueError):
-        key_file = Path.home() / ".config" / "agentbus" / "keys" / sealing.bound_env_filename(agent)
+        key_file = config_dir() / "keys" / sealing.bound_env_filename(agent)
         if not key_file.exists():
             return None
         for raw in key_file.read_text().splitlines():

@@ -46,8 +46,10 @@ from ._agy_plugin import (
     PLUGIN_VERSION_FILENAME,
     ensure_hooks,
     hooks_config,
+    is_full_agy_plugin,
     load_hooks,
     plugin_manifest,
+    remove_hooks,
 )
 from ._atomic_write import _dump_json
 from ._credentials import doctor_credential_scope
@@ -182,24 +184,48 @@ def _warn_shared_identity(root: Path, name: str, report: list[str]) -> None:
         )
 
 
-def _install_manifest(plugin_dir: Path, report: list[str]) -> None:
-    # 5. plugin.json — the marker that makes this a plugin at all.
+def _install_manifest(plugin_dir: Path, report: list[str]) -> bool:
+    # 5. plugin.json — the marker that makes this a plugin at all. If the full
+    #    standalone `agy-agentbus-plugin` is already installed, preserve its
+    #    manifest verbatim rather than stripping version/author/repository (#124).
     manifest_path = plugin_dir / "plugin.json"
+    existing = load_hooks(manifest_path)
+    if is_full_agy_plugin(plugin_dir, existing):
+        report.append(
+            f"plugin: {plugin_dir} (full agy-agentbus-plugin detected — plugin.json preserved)"
+        )
+        return True
     manifest = plugin_manifest()
-    if load_hooks(manifest_path) != manifest:
+    if existing != manifest:
         _dump_json(manifest_path, manifest)
         report.append(f"plugin: {plugin_dir} (installed, MACHINE-WIDE)")
     else:
         report.append(f"plugin: {plugin_dir} (current, MACHINE-WIDE)")
     (plugin_dir / PLUGIN_VERSION_FILENAME).write_text(f"{PLUGIN_VERSION}\n")
+    return False
 
 
-def _merge_hooks(plugin_dir: Path, hook_bin: str, report: list[str]) -> None:
-    # 6. hooks.json — merged, never replaced. agy runs every plugin's named
-    #    hooks sequentially, so clobbering a foreign key disables someone
-    #    else's tooling.
+def _merge_hooks(
+    plugin_dir: Path, hook_bin: str, report: list[str], *, full_plugin: bool = False
+) -> None:
+    # 6. hooks.json — merged, never replaced. When the full `agy-agentbus-plugin`
+    #    owns the hooks (`node ./scripts/hook.mjs`), strip any duplicate legacy
+    #    `agentbus-hook` entries instead of adding a competing 20s blocking Stop
+    #    hook beside it (#124).
     hooks_path = plugin_dir / "hooks.json"
-    merged, state = ensure_hooks(load_hooks(hooks_path), hooks_config(hook_bin))
+    existing = load_hooks(hooks_path)
+    if full_plugin:
+        cleaned, changed = remove_hooks(existing)
+        if changed:
+            _dump_json(hooks_path, cleaned)
+            report.append(
+                "hooks: agy-agentbus-plugin owns hooks "
+                "(removed duplicate legacy agentbus-hook entries)"
+            )
+        else:
+            report.append("hooks: agy-agentbus-plugin owns hooks (preserved)")
+        return
+    merged, state = ensure_hooks(existing, hooks_config(hook_bin))
     if state != "ok":
         _dump_json(hooks_path, merged)
     report.append(f"hooks: catch-up + wake ({state})")
@@ -253,10 +279,10 @@ def _setup_agy(args: argparse.Namespace) -> int:
         "(the machine-wide hooks act ONLY for listed checkouts)"
     )
 
-    _install_manifest(plugin_dir, report)
+    full_plugin = _install_manifest(plugin_dir, report)
 
     hook_bin, path_warning = _hook_binary()
-    _merge_hooks(plugin_dir, hook_bin, report)
+    _merge_hooks(plugin_dir, hook_bin, report, full_plugin=full_plugin)
     report.append(
         f"wake: Stop hook, {AGY_WAKE_WINDOW_SEC}s window. agy hooks BLOCK the loop "
         "(no asyncRewake), so this is a FOREGROUND pause at each turn end: it "

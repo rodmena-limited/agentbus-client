@@ -37,6 +37,22 @@ def _path(argv: list[str]) -> tuple[str | None, int]:
     return verb, i + 1
 
 
+_AGENT_CLOBBER_VERBS = frozenset({"qr", "send-batch", "attachment"})
+_POST_VERB_JSON_VERBS = frozenset(
+    {"identity", "invite", "device-id", "qr", "send-batch", "attachment"}
+)
+
+
+def _audit_delta(path: str, pre: list[str], post: list[str]) -> str | None:
+    if path in _AGENT_CLOBBER_VERBS and "--agent" in pre and "--agent" not in post:
+        return "agent-clobber-fix"
+    if path in _POST_VERB_JSON_VERBS and "--json" in post:
+        return "post-verb-json"
+    if path == "attachment" and "--all" in post and ("-i" in post or "--index" in post):
+        return "attachment-all-index-exclusive"
+    return None
+
+
 def delta(argv: list[str]) -> str | None:
     path, start = _path(argv)
     if path is None:
@@ -54,7 +70,7 @@ def delta(argv: list[str]) -> str | None:
             and any(option.startswith(word) for option in known)
         ):
             return "abbreviation"
-    return None
+    return _audit_delta(path, argv[:start], argv[start:])
 
 
 def _observe(argv: list[str]) -> str:
@@ -89,9 +105,19 @@ def test_the_oracle_is_the_argparse_release_and_covers_every_verb() -> None:
 
 def test_the_only_deltas_are_the_documented_ones() -> None:
     kinds = Counter(delta(c["argv"]) for c in CASES)
-    assert set(kinds) <= {None, "abbreviation", "no-verb"}
+    assert set(kinds) <= {
+        None,
+        "abbreviation",
+        "no-verb",
+        "agent-clobber-fix",
+        "post-verb-json",
+        "attachment-all-index-exclusive",
+    }
     assert kinds["no-verb"] == 2
     assert kinds["abbreviation"] > 0
+    assert kinds["agent-clobber-fix"] >= 3
+    assert kinds["post-verb-json"] >= 6
+    assert kinds["attachment-all-index-exclusive"] == 1
     assert all(c.get("exit") == 2 for c in CASES if delta(c["argv"]) == "no-verb")
 
 
@@ -101,9 +127,23 @@ def test_the_command_line_parses_exactly_as_0_9_94_did(
 ) -> None:
     got = _observe(case["argv"])
     kind = delta(case["argv"])
-    if kind == "abbreviation":
+    if kind in {"abbreviation", "attachment-all-index-exclusive"}:
         assert got == json.dumps({"exit": 2})
     elif kind == "no-verb":
         assert got == json.dumps({"exit": 0})
+    elif kind == "agent-clobber-fix":
+        if "namespace" in case:
+            fixed = json.loads(_expected(case))
+            fixed["namespace"]["agent"] = case["argv"][case["argv"].index("--agent") + 1]
+            assert got == json.dumps(fixed, sort_keys=True)
+        else:
+            assert got == _expected(case)
+    elif kind == "post-verb-json":
+        parsed = json.loads(got)
+        if "namespace" in parsed:
+            assert parsed["namespace"]["json"] is True
+        else:
+            # Missing required positional argument (e.g. `attachment --json`) still exits 2.
+            assert parsed == {"exit": 2}
     else:
         assert got == _expected(case)

@@ -50,7 +50,12 @@ def _opencode_skill_path() -> Path:
 
 def _declares_opencode_mcp(config: Path) -> bool:
     mcp = _read_object_or_empty(config).get("mcp")
-    return isinstance(mcp, dict) and "agentbus" in mcp
+    if not isinstance(mcp, dict):
+        return False
+    if "agentbus" in mcp:
+        return True
+    servers = mcp.get("servers")
+    return isinstance(servers, dict) and "agentbus" in servers
 
 
 def _checkout_harness() -> str:

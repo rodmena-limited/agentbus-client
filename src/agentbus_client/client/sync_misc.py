@@ -74,7 +74,7 @@ class SyncMiscMixin(SyncVerifyMixin, _MixinBase):
         # which is worse than an error. Reported by
         # bikeroom-freebsd-operato-b124c2.
         for msg in result.get("messages") or []:
-            self.unseal_message(msg)
+            self.unseal_message(msg, target)
         return result
 
     def room_schema(self, room: str, *, agent: str | None = None) -> dict[str, Any]:
@@ -322,7 +322,9 @@ class SyncMiscMixin(SyncVerifyMixin, _MixinBase):
         # it again to the recipients. A draft written by an older client is
         # plaintext and passes through untouched — `unseal_message` is a no-op on
         # a body that does not carry an age header.
-        opened = self.unseal_message({"text_body": draft.get("text_body") or draft.get("text")})
+        opened = self.unseal_message(
+            {"text_body": draft.get("text_body") or draft.get("text")}, agent
+        )
         if opened.get("sealed_unreadable"):
             msg = (
                 "cannot send this draft: its stored body is sealed to a key this "

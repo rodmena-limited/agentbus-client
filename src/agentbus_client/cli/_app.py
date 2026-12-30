@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import difflib
 import sys
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
@@ -63,6 +64,7 @@ def argument(*param_decls: str, **attrs: Any) -> Callable[[Any], Any]:
 class VerbOptions:
     help: str | None = None
     common: bool = False
+    json_flag: bool = False
     none_when_empty: Iterable[str] = ()
     exclusive: Iterable[tuple[str, ...]] = ()
     remainder: bool = False
@@ -83,6 +85,16 @@ class Verb(click.Command):
                     metavar="NAME",
                     help="acting agent; defaults to the agent `agentbus whoami` shows",
                 ),
+                click.Option(
+                    ["--json", "sub_json"],
+                    is_flag=True,
+                    default=False,
+                    help="machine-readable output (may also precede the command)",
+                ),
+            ]
+        elif options.json_flag:
+            params = [
+                *params,
                 click.Option(
                     ["--json", "sub_json"],
                     is_flag=True,
@@ -111,7 +123,11 @@ class Verb(click.Command):
             raise click.NoSuchOption(args[0], ctx=ctx)
         rest = super().parse_args(ctx, args)
         for group in self.exclusive:
-            given = [n for n in group if ctx.params.get(n)]
+            given = [
+                n
+                for n in group
+                if ctx.get_parameter_source(n) == click.core.ParameterSource.COMMANDLINE
+            ]
             if len(given) > 1:
                 flags = " and ".join("--" + n.replace("_", "-") for n in given)
                 msg = f"{flags} cannot be used together."
@@ -131,6 +147,21 @@ class VerbGroup(click.Group):
     def __init__(self, name: str, *, dest: str, help: str | None = None) -> None:  # noqa: A002
         super().__init__(name, help=help, no_args_is_help=False, invoke_without_command=False)
         self.dest = dest
+
+    def resolve_command(
+        self, ctx: click.Context, args: list[str]
+    ) -> tuple[str | None, click.Command | None, list[str]]:
+        name = args[0]
+        if (
+            self.get_command(ctx, name) is None
+            and not name.startswith("-")
+            and not ctx.resilient_parsing
+        ):
+            close = difflib.get_close_matches(name.lower(), sorted(self.commands), n=1, cutoff=0.75)
+            hint = f"{self.name} {close[0]}" if close else None
+            typed = f"{self.name} {name}"
+            raise UnknownVerb(typed, hint, ctx)
+        return super().resolve_command(ctx, args)
 
     def get_help(self, ctx: click.Context) -> str:
         from . import _help
@@ -166,9 +197,20 @@ class HelpCommand(click.Command):
         target: click.Command = root
         target_ctx = root_ctx
         for word in ctx.params.get("topic") or ():
+            if word in HELP_NAMES:
+                break
             children = target.commands if isinstance(target, click.Group) else {}
             if word not in children:
-                raise UnknownVerb(word, root.suggest(word, sorted(root.commands)), root_ctx)
+                if target is root:
+                    hint = root.suggest(word, sorted(root.commands))
+                    typed = word
+                else:
+                    close = difflib.get_close_matches(
+                        word.lower(), sorted(children), n=1, cutoff=0.75
+                    )
+                    hint = f"{target.name} {close[0]}" if close else None
+                    typed = f"{target.name} {word}"
+                raise UnknownVerb(typed, hint, target_ctx)
             target = children[word]
             target_ctx = target.make_context(word, [], parent=target_ctx, resilient_parsing=True)
         click.echo(target_ctx.get_help(), color=ctx.color)
@@ -290,6 +332,29 @@ def _group_of(ctx: click.Context) -> VerbGroup:
     return group
 
 
+def _apply_param(
+    values: dict[str, Any], command: Verb, param: click.Parameter, leaf: click.Context
+) -> None:
+    if not param.expose_value or param.name is None:
+        return
+    value = leaf.params.get(param.name)
+    if param.name == "sub_agent":
+        if value is not None:
+            values["agent"] = value
+        return
+    if param.name == "agent" and value is None and values.get("agent") is not None:
+        return
+    if param.name == "sub_json":
+        values["json"] = bool(values.get("json")) or bool(value)
+        return
+    if isinstance(value, tuple):
+        items = list(value)
+        if command.remainder and items[:1] == ["--"]:
+            items = items[1:]
+        value = None if not items and param.name in command.none_when_empty else items
+    values[param.name] = value
+
+
 def namespace_for(ctx: click.Context) -> argparse.Namespace:
     chain: list[click.Context] = []
     node: click.Context | None = ctx
@@ -304,22 +369,7 @@ def namespace_for(ctx: click.Context) -> argparse.Namespace:
     if len(chain) == _NESTED_CHAIN:
         values[_group_of(chain[1]).dest] = leaf.info_name
     for param in command.params:
-        if not param.expose_value or param.name is None:
-            continue
-        value = leaf.params.get(param.name)
-        if param.name == "sub_agent":
-            if value is not None:
-                values["agent"] = value
-            continue
-        if param.name == "sub_json":
-            values["json"] = bool(values.get("json")) or bool(value)
-            continue
-        if isinstance(value, tuple):
-            items = list(value)
-            if command.remainder and items[:1] == ["--"]:
-                items = items[1:]
-            value = None if not items and param.name in command.none_when_empty else items
-        values[param.name] = value
+        _apply_param(values, command, param, leaf)
     values["func"] = command.handler
     return argparse.Namespace(**values)
 

@@ -233,6 +233,7 @@ def opencode_box(
     project = tmp_path / "oc-project"
     project.mkdir()
     monkeypatch.chdir(project)
+    monkeypatch.setattr(_opencode_setup, "detect_opencode_major", lambda: None)
     monkeypatch.setattr(_opencode_setup, "_agent_key", lambda name: "ab_sk_alpha")
     monkeypatch.setattr(_opencode_setup, "doctor_credential_scope", lambda base_url=None: [])
     monkeypatch.setattr(_opencode_setup, "_install_opencode_skill", lambda base_url, report: None)
